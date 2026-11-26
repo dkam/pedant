@@ -197,3 +197,16 @@ without Gitea access. The issue remains the place for discussion.
   commit, sync errors and monitor counts, read through `Readout::Sources`,
   which the settings page shares. The path is shown, since it tells the right
   mount from an empty directory and holds no secret.
+- [`decisions/0037-sources-fetched-with-git.md`](decisions/0037-sources-fetched-with-git.md)
+  makes a source a git URL and a branch, which Pedant clones and fetches each
+  minute over ssh. It uses a deploy key of its own, encrypted, and the host
+  keys pinned when the source was added. A failed fetch changes nothing.
+- [`decisions/0038-processes-reaped.md`](decisions/0038-processes-reaped.md)
+  runs git's housekeeping in the foreground and makes tini the image's PID 1,
+  so nothing Pedant starts is left as a zombie. Before this, 0.12.0 filled
+  grab01's 1008 tasks in eight hours.
+- [`decisions/0039-heartbeat-to-splat.md`](decisions/0039-heartbeat-to-splat.md)
+  builds ADR 0008's heartbeat. It's a Sentry cron check-in to Splat every
+  minute, which says `ok` only while checks are made, Pedant can tell up from
+  down, and its sources are current. Splat opens an issue when one is missed
+  or says `error`.

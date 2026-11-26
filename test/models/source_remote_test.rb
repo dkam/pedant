@@ -64,6 +64,31 @@ class SourceRemoteTest < ActiveSupport::TestCase
     assert_match "Couldn't fetch main from #{url}", source.sync_errors
   end
 
+  # The heartbeat (ADR 0039) tells a fetch that has failed for a while from a
+  # blip, and synced_at moves at every attempt.
+  test "a fetch that keeps failing keeps when it started failing, and one that works clears it" do
+    url, = upstream_repo("monitors.yml" => SPLAT)
+    bare = url.delete_prefix("file://")
+    source = Source.create!(name: "booko-services", url: url, branch: "main")
+    source.sync!
+    assert_nil source.fetch_failing_since
+
+    FileUtils.mv(bare, "#{bare}.away")
+    source.sync!
+    started = source.fetch_failing_since
+    assert_in_delta Time.current, started, 1
+
+    travel 5.minutes
+    source.sync!
+    assert_equal started, source.fetch_failing_since
+
+    FileUtils.mv("#{bare}.away", bare)
+    source.sync!
+    assert_nil source.fetch_failing_since
+  ensure
+    FileUtils.rm_rf("#{bare}.away") if bare
+  end
+
   test "a branch that isn't there is a fetch error" do
     url, = upstream_repo("monitors.yml" => SPLAT)
     source = Source.create!(name: "booko-services", url: url, branch: "mian")

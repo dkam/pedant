@@ -7,7 +7,8 @@
 #
 # An ssh source has a deploy key of its own, made here and encrypted, and the
 # host keys pinned when it was added. A fetch that fails changes nothing, as
-# a file that doesn't parse changes nothing.
+# a file that doesn't parse changes nothing. It records only when fetches
+# started failing, which the heartbeat reads (ADR 0039).
 #
 # Syncing copies each entry's definition onto its monitor. Nothing a broken
 # file says is applied: a file that doesn't parse changes none of its monitors
@@ -87,7 +88,8 @@ class Source < ApplicationRecord
       begin
         remote.fetch(directory, branch, deploy_key: deploy_key, host_keys: host_keys)
       rescue Source::Remote::Failed => error
-        return update!(synced_at: Time.current, sync_errors: "Couldn't fetch #{branch} from #{url}: #{error.message}")
+        return update!(synced_at: Time.current, sync_errors: "Couldn't fetch #{branch} from #{url}: #{error.message}",
+          fetch_failing_since: fetch_failing_since || Time.current)
       end
     end
 
@@ -108,7 +110,8 @@ class Source < ApplicationRecord
         monitor.update!(retired_at: Time.current)
       end unless unreadable[:all]
 
-      update!(synced_at: Time.current, sync_errors: errors_found.join("\n").presence, commit_sha: commit_sha, dirty: dirty)
+      update!(synced_at: Time.current, sync_errors: errors_found.join("\n").presence, commit_sha: commit_sha, dirty: dirty,
+        fetch_failing_since: nil)
     end
   end
 

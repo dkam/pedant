@@ -66,7 +66,9 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   - Pedant's own connection failing is "unknown", not "everything is down".
   - After Pedant is down, a push monitor gets one full interval before it can
     be marked missed.
-  - Pedant sends a heartbeat so its own silence raises an alarm (ADR 0008).
+  - Pedant sends Splat a heartbeat every minute, a Sentry cron check-in that
+    says `ok` only while Pedant is doing its job, so its silence or an error
+    raises an alarm (ADRs 0008, 0039; `Heartbeat`).
 - **Alerts:** ntfy and email, configured on the `/alerts` page. Alerts go out
   once per outage on down, on recovery, and as reminders (`remind_every`)
   while it stays down, never for "unknown" (ADRs 0013, 0020). The owner can

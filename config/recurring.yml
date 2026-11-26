@@ -27,3 +27,8 @@ production:
   clear_expired_oidc_sessions:
     command: "OidcSession.cleanup_expired"
     schedule: every hour at minute 17
+  # A check-in to Splat that says whether Pedant is doing its job (ADR 0039).
+  # Only with SENTRY_DSN set; Splat raises the alarm if it stops.
+  heartbeat:
+    command: "Heartbeat.new.beat!"
+    schedule: every minute

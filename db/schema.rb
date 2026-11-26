@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_25_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_26_120000) do
   create_table "alert_channels", force: :cascade do |t|
     t.string "type", null: false
     t.boolean "enabled", default: true, null: false
@@ -88,6 +88,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_120000) do
     t.text "deploy_key"
     t.string "deploy_public_key"
     t.text "host_keys"
+    t.datetime "fetch_failing_since"
   end
 
   create_table "uptime_checks", force: :cascade do |t|

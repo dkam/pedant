@@ -60,6 +60,20 @@ class ErrorTrackingTest < ActionDispatch::IntegrationTest
     session_cookie.split.each { |value| assert_not_includes json, value }
   end
 
+  # Splat registers the monitor from the first check-in's schedule, and opens
+  # an issue when one is missed or says error (ADR 0039). The margin covers a
+  # deploy's restart.
+  test "the heartbeat goes to Splat as a check-in every minute, with a margin for a restart" do
+    Heartbeat.new.beat!
+
+    event = last_sentry_event
+    assert_kind_of Sentry::CheckInEvent, event
+    check_in = event.to_h
+    assert_equal "pedant", check_in[:monitor_slug]
+    assert_equal :ok, check_in[:status]
+    assert_equal({ schedule: { type: :interval, value: 1, unit: :minute }, checkin_margin: 5 }, check_in[:monitor_config])
+  end
+
   # A real server, because Sentry adds its headers in Net::HTTP itself, which
   # a WebMock stub never reaches.
   test "a check sends the site no trace headers" do
