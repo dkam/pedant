@@ -78,6 +78,65 @@ class SourceTest < ActiveSupport::TestCase
     assert_equal "up", monitor.state
   end
 
+  # #22: on 2026-12-03 Reformers Freshness went from a push (1h, 2h grace) to
+  # an HTTP check, and kept the push's due time three hours out.
+  test "a push monitor that becomes a check is checked straight away" do
+    _token, digest = push_token
+    source = monitor_source("monitors.yml" => { "reformers" => { "push" => digest, "interval" => 3600, "grace" => 7200 } })
+    source.sync!
+    source.monitors.sole.record_push(Uptime::Result.new(status: "up"))
+
+    write_monitor_files(source.path, "monitors.yml" => { "reformers" => { "http" => "http://shopo.local/healthy" } })
+    freeze_time do
+      source.sync!
+      assert_equal Time.current, source.monitors.sole.next_check_at
+    end
+  end
+
+  test "a push monitor's new grace counts from its last push" do
+    _token, digest = push_token
+    source = monitor_source("monitors.yml" => { "amazon-queue" => { "push" => digest, "interval" => 120, "grace" => 3600 } })
+    source.sync!
+    travel_to Time.current.change(usec: 0)
+    pushed_at = Time.current
+    source.monitors.sole.record_push(Uptime::Result.new(status: "up"))
+
+    travel 1.minute
+    write_monitor_files(source.path, "monitors.yml" => { "amazon-queue" => { "push" => digest, "interval" => 120, "grace" => 300 } })
+    source.sync!
+
+    assert_equal pushed_at + 120 + 300, source.monitors.sole.next_check_at
+  end
+
+  test "a check's new interval counts from its last check" do
+    source = monitor_source("monitors.yml" => { "backup" => { "http" => "http://backup.local/up", "interval" => 3600 } })
+    source.sync!
+    travel_to Time.current.change(usec: 0)
+    checked_at = Time.current
+    source.monitors.sole.record(Uptime::Result.new(status: "up"))
+
+    travel 1.minute
+    write_monitor_files(source.path, "monitors.yml" => { "backup" => { "http" => "http://backup.local/up", "interval" => 60 } })
+    source.sync!
+
+    assert_equal checked_at + 60, source.monitors.sole.next_check_at
+  end
+
+  # A claimed check's lease, and a push monitor's extra interval after
+  # Pedant was down, live in next_check_at too, so a sync that doesn't change
+  # the timing leaves it alone.
+  test "a sync that doesn't change when a monitor is due keeps its due time" do
+    source = monitor_source("monitors.yml" => { "backup" => { "http" => "http://backup.local/up", "interval" => 3600 } })
+    source.sync!
+    leased_until = 1.minute.from_now.change(usec: 0)
+    source.monitors.sole.update_columns(next_check_at: leased_until)
+
+    write_monitor_files(source.path, "monitors.yml" => { "backup" => { "name" => "Backup", "http" => "http://backup.local/up", "interval" => 3600 } })
+    source.sync!
+
+    assert_equal leased_until, source.monitors.sole.next_check_at
+  end
+
   test "removing an entry retires the monitor, keeping its history, and putting it back resumes it" do
     source = monitor_source("monitors.yml" => { "splat" => { "http" => "http://splat.local:3030/up" }, "kith" => { "http" => "http://splat.local:3040/up" } })
     source.sync!

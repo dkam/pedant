@@ -101,7 +101,7 @@ class Source < ApplicationRecord
       entries.each do |key, (definition, file)|
         monitor = monitors.find_or_initialize_by(key: key)
         monitor.assign_attributes(definition.merge(defined_in: file, retired_at: nil))
-        monitor.next_check_at ||= monitor.next_due_from(Time.current, first: true)
+        monitor.next_check_at = monitor.due_after_sync(Time.current)
         monitor.save!
       end
 

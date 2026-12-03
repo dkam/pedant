@@ -61,6 +61,25 @@ class Uptime::Monitor < ApplicationRecord
     end
   end
 
+  # When it's due after a sync redefined it (Source#sync!). A new monitor, or
+  # one whose kind changed, is due as a new one is. A change to when it's due
+  # (its interval, grace, schedule or max runtime) counts again from its last
+  # push or check (#22). Any other change keeps the due time, which may be a
+  # claimed check's lease or the extra interval after Pedant was down.
+  def due_after_sync(now)
+    if new_record? || kind_changed? || next_check_at.nil? then next_due_from(now, first: true)
+    elsif timing_changed?
+      last = push? ? last_pushed_at : last_checked_at
+      last ? next_due_from(last) : next_due_from(now, first: true)
+    else next_check_at
+    end
+  end
+
+  def timing_changed?
+    interval_changed? || grace_changed? ||
+      options_was.to_h.values_at("schedule", "max_runtime") != options.to_h.values_at("schedule", "max_runtime")
+  end
+
   def push? = kind == "push"
 
   # Marks a due monitor as queued, by pushing next_check_at past the time its
