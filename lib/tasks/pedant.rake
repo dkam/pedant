@@ -33,6 +33,31 @@ namespace :pedant do
     puts Setup.open? ? Setup.banner : "OIDC is in use, so setup stays closed."
   end
 
+  desc "Pedant was offline from FROM to TO (ISO 8601): record the downs it saw then as unknown (ADR 0041)"
+  task :offline, %i[ from to ] => :environment do |_task, args|
+    from, to = [ args[:from], args[:to] ].map do |time|
+      ActiveSupport::TimeZone["UTC"].iso8601(time.to_s)
+    rescue ArgumentError
+      abort "Give the window as ISO 8601 times: bin/rails \"pedant:offline[2026-11-25T20:25Z,2026-11-25T21:17Z]\""
+    end
+
+    result = begin
+      Uptime::OfflineWindow.new(from, to).apply!
+    rescue ArgumentError => error
+      abort error.message
+    end
+
+    if result.corrected.any?
+      puts "Recorded as unknown, from #{from.utc.iso8601} to #{to.utc.iso8601}:"
+      result.corrected.each { |key, counts| puts "  #{key}: #{counts[:state_changes]} state changes, #{counts[:checks]} checks" }
+    else
+      puts "Nothing went down from #{from.utc.iso8601} to #{to.utc.iso8601}, so nothing changed."
+    end
+    if result.skipped.any?
+      puts "Left as they are, because they were still down when the window ended: #{result.skipped.join(", ")}"
+    end
+  end
+
   desc "Clear the OIDC provider and reopen /setup (ADR 0011). Users are kept."
   task reset_oidc: :environment do
     OidcProvider.delete_all

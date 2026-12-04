@@ -74,6 +74,14 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   while it stays down, never for "unknown" (ADRs 0013, 0020). The owner can
   hide a down monitor for its current outage, until its next run or for 24
   hours. This holds back its reminders, and is kept in SQLite (ADR 0033).
+- **Public status pages** (ADR 0040): a `status_pages:` block in monitors.yml
+  names each page's lines, and each line rolls up monitors from that repo:
+  down if any is down, and unknown or pending say nothing. They're at
+  `/status/<key>` without sign-in, and at `/` on a page's `host:`, which
+  serves nothing else of Pedant. `Readout::StatusPage` lists what the public
+  sees: never a monitor's key, name, URL or message. When Pedant recorded its
+  own outage as downs, `pedant:offline[FROM,TO]` sets that history right
+  (ADR 0041).
 - **Fleet inventory over SSH: optional, undecided.** If built, it uses
   `docker ps` and field-selected `docker inspect`. **Never run a bare
   `docker inspect` or read `.Config.Env`, because it returns secrets in
