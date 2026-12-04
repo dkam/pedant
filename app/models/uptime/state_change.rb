@@ -41,5 +41,5 @@ class Uptime::StateChange < ApplicationRecord
     end
     count
   end
-  private_class_method :latest_by_monitor, :outages_from
+  private_class_method :outages_from
 end

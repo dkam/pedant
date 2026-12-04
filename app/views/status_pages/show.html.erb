@@ -1,0 +1,29 @@
+<% content_for :title, "#{@status.title} status" %>
+
+<h1 class="text-2xl font-semibold"><%= @status.title %> status</h1>
+
+<p data-headline data-state="<%= @status.state %>" class="mt-6 rounded-lg px-4 py-3 text-lg font-medium <%= status_colours(@status.state) %>"><%= @status.headline %></p>
+
+<ul class="mt-6 divide-y divide-rule-faint overflow-hidden rounded-lg border border-rule bg-surface">
+  <% @status.lines.each do |line| %>
+    <li data-line="<%= line.name %>" class="px-4 py-4">
+      <div class="flex items-baseline justify-between gap-4">
+        <span class="font-medium"><%= line.name %></span>
+        <span data-state="<%= line.state %>" class="inline-block rounded-full px-2 py-0.5 text-xs font-medium <%= status_colours(line.state) %>"><%= status_state_in_words(line.state) %></span>
+      </div>
+      <p class="mt-1 text-xs text-faint"><%= status_since_in_words(line) %></p>
+      <dl class="mt-3 grid grid-cols-3 gap-2 text-sm">
+        <% StatusPage::Line::WINDOWS.each do |window, length| %>
+          <div>
+            <dt class="text-xs text-faint">Up over <%= status_window_in_words(window) %></dt>
+            <dd class="tabular-nums"><%= uptime_percent(line.uptime(length)) %></dd>
+          </div>
+        <% end %>
+      </dl>
+    </li>
+  <% end %>
+</ul>
+
+<p class="mt-6 text-xs text-faint">
+  Updated <%= @status.updated_at.utc.strftime("%-d %b %Y, %H:%M UTC") %>. This page reloads every minute.
+</p>

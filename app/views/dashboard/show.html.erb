@@ -71,3 +71,11 @@
     </table>
   </div>
 <% end %>
+
+<% if @status_pages.any? %>
+  <%# What the public sees (ADR 0040), defined under status_pages: in monitors.yml. %>
+  <p data-status-pages class="mt-6 text-sm text-soft">
+    Public status <%= "page".pluralize(@status_pages.size) %>:
+    <% @status_pages.each_with_index do |page, index| %><%= ", " if index.positive? %><%= link_to page.title, status_page_path(page.key), class: "underline hover:text-ink" %><% if page.host %> <span class="text-faint">(<%= page.host %>)</span><% end %><% end %>
+  </p>
+<% end %>

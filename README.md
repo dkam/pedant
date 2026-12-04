@@ -23,6 +23,9 @@ rather than as a general product.
   never alerts.
 - **Monitors are defined in git.** Pedant reads `monitors.yml` files from your
   stacks repos and never edits them.
+- **Public status pages**, defined in git too: each line rolls up some
+  monitors, with its uptime over 24 hours, 7 days and 90 days. A page can have
+  a host of its own, which shows nothing else of Pedant.
 - **Desired state:** what each host should run, read from doco-cd's
   `.doco-cd.<host>.yml` files.
 - **A read-only MCP server** at `POST /mcp`, so agents can ask what's up.
@@ -64,6 +67,23 @@ monitors:
 
 The token goes in the job's curl and only its digest in git. Unknown keys are
 errors, and a file that doesn't parse changes nothing.
+
+A public status page goes in the same file. Each line names the monitors it
+rolls up: it's down if any of them is, and a monitor Pedant can't tell about
+says nothing. Nothing is public unless a page lists it, and the page shows
+lines' names, never monitors'.
+
+```yaml
+status_pages:
+  example:
+    title: Example
+    host: status.example.com   # optional: / there shows this page, and nothing else
+    lines:
+      Website: [splat, redis]
+      Backups: [nightly-backup]
+```
+
+It's at `/status/example` without sign-in.
 
 ## Running it
 

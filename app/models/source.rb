@@ -10,14 +10,16 @@
 # a file that doesn't parse changes nothing. It records only when fetches
 # started failing, which the heartbeat reads (ADR 0039).
 #
-# Syncing copies each entry's definition onto its monitor. Nothing a broken
-# file says is applied: a file that doesn't parse changes none of its monitors
-# and retires none, and an invalid entry keeps its last good definition. The
+# Syncing copies each entry's definition onto its monitor, and each status
+# page's onto its StatusPage (ADR 0040). Nothing a broken file says is
+# applied: a file that doesn't parse changes none of its monitors or pages and
+# retires none, and an invalid entry keeps its last good definition. The
 # errors are kept for the dashboard.
 class Source < ApplicationRecord
   # At any depth, so a stack's file sits beside its compose file whatever the
   # repo's layout: <stack>/ or <host>/<stack>/. Hidden folders are skipped.
   FILES = "**/monitors.{yml,yaml}"
+  TOP_LEVEL = %w[ monitors status_pages ].freeze
   KEY = /\A[a-z0-9][a-z0-9_-]*\z/
   KINDS = Uptime::Monitor::KINDS
   FIELDS = {
@@ -42,10 +44,16 @@ class Source < ApplicationRecord
   DURATION = /\A(\d+)\s*(s|m|h|d)\z/
   DURATION_UNITS = { "s" => 1, "m" => 60, "h" => 3600, "d" => 86_400 }.freeze
 
+  # A status page (ADR 0040): its title, its own host, and its lines.
+  PAGE_FIELDS = %w[ title host lines ].freeze
+  HOST_NAME = /\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/
+
   # A branch name git takes, and nothing it would read as an option or a range.
   BRANCH = %r{\A(?!-)(?!.*\.\.)(?!.*//)[A-Za-z0-9._/-]+(?<![./])\z}
 
   has_many :monitors, class_name: "Uptime::Monitor", dependent: :restrict_with_error
+  # Copies of the file, so nothing observed goes with them.
+  has_many :status_pages, dependent: :delete_all
 
   encrypts :deploy_key
 
@@ -95,7 +103,7 @@ class Source < ApplicationRecord
 
     errors_found = []
     commit_sha, dirty = read_checkout
-    entries, unreadable = read_entries(errors_found)
+    entries, pages, unreadable = read_entries(errors_found)
 
     transaction do
       entries.each do |key, (definition, file)|
@@ -109,6 +117,8 @@ class Source < ApplicationRecord
       monitors.active.where.not(key: entries.keys + unreadable[:keys]).where.not(defined_in: unreadable[:files]).find_each do |monitor|
         monitor.update!(retired_at: Time.current)
       end unless unreadable[:all]
+
+      sync_status_pages(pages, errors_found, unreadable) unless unreadable[:all]
 
       update!(synced_at: Time.current, sync_errors: errors_found.join("\n").presence, commit_sha: commit_sha, dirty: dirty,
         fetch_failing_since: nil)
@@ -169,22 +179,35 @@ class Source < ApplicationRecord
       commit_sha ? [ commit_sha, checkout.dirty? ] : [ nil, nil ]
     end
 
-    # Returns { key => [definition, file] }, and what couldn't be read: whole
-    # files, keys whose entries were invalid, or everything.
+    # Returns { key => [definition, file] }, { page key => [entry, file] }, and
+    # what couldn't be read: whole files, files whose pages couldn't be, keys
+    # whose entries were invalid, or everything.
     def read_entries(errors_found)
       entries = {}
+      pages = {}
       tokens = {}
-      unreadable = { all: false, files: [], keys: [] }
+      unreadable = { all: false, files: [], page_files: [], keys: [] }
 
       if (problem = unreadable_checkout)
         errors_found << problem
         unreadable[:all] = true
-        return [ entries, unreadable ]
+        return [ entries, pages, unreadable ]
       end
 
       # Shallowest first, so the root file keeps a key it shares with a stack's.
       Dir.glob(FILES, base: directory).sort_by { |file| [ file.count("/"), file ] }.each do |file|
-        monitors_in(file, errors_found, unreadable)&.each do |key, entry|
+        found, found_pages = read_file(file, errors_found, unreadable)
+
+        found_pages&.each do |key, entry|
+          key = key.to_s
+          if pages.key?(key)
+            errors_found << "#{file}: status page #{key} is already defined in #{pages[key].last}"
+          else
+            pages[key] = [ entry, file ]
+          end
+        end
+
+        found&.each do |key, entry|
           key = key.to_s
           definition, problems = definition_for(key, entry)
           problems += token_problems(definition, tokens) if problems.none? && definition[:kind] == "push"
@@ -201,7 +224,7 @@ class Source < ApplicationRecord
         end
       end
 
-      [ entries, unreadable ]
+      [ entries, pages, unreadable ]
     end
 
     # Why the checkout can't be read at all, if it can't. An empty directory
@@ -219,15 +242,125 @@ class Source < ApplicationRecord
       "Can't read #{directory}: #{error.message}"
     end
 
-    def monitors_in(file, errors_found, unreadable)
+    # A file's monitors and status pages. An unknown key at the top, such as
+    # status_page: for status_pages:, is an error, and the file's pages are
+    # kept as they were rather than retired; its monitors are still read.
+    def read_file(file, errors_found, unreadable)
       document = YAML.safe_load_file(File.join(directory, file)) || {}
       found = document.is_a?(Hash) ? (document["monitors"] || {}) : nil
       raise Psych::Exception, "expected a 'monitors:' map at the top" unless found.is_a?(Hash)
-      found
+
+      unknown = document.keys.map(&:to_s) - TOP_LEVEL
+      if unknown.any?
+        errors_found << "#{file}: unknown top-level #{"key".pluralize(unknown.size)} #{unknown.join(", ")}; a monitors.yml has monitors: and status_pages:"
+        unreadable[:page_files] << file
+      end
+
+      pages = document["status_pages"] || {}
+      unless pages.is_a?(Hash)
+        errors_found << "#{file}: status_pages should be a map of each page's key to its title, host and lines"
+        unreadable[:page_files] << file
+        pages = {}
+      end
+      [ found, pages ]
     rescue Psych::Exception, SystemCallError => error
       errors_found << "#{file}: #{error.message}"
       unreadable[:files] << file
       nil
+    end
+
+    # Copies each valid page onto its StatusPage. An invalid one keeps its last
+    # good definition, and one gone from a file that was read cleanly goes.
+    # Monitors are synced first, so a line can name one added in the same
+    # commit.
+    def sync_status_pages(pages, errors_found, unreadable)
+      monitor_keys = monitors.active.pluck(:key).to_set
+      valid = {}
+      pages.each do |key, (entry, file)|
+        definition, problems = status_page_definition(key, entry, monitor_keys)
+        if problems.any?
+          errors_found << "#{file}: status page #{key}: #{problems.to_sentence}"
+        else
+          valid[key] = definition.merge(defined_in: file)
+        end
+      end
+
+      # First, so a host a removed page had can be taken in the same commit.
+      status_pages.where.not(key: pages.keys).where.not(defined_in: unreadable[:files] + unreadable[:page_files]).delete_all
+
+      claimed = {}
+      accepted = valid.select do |key, definition|
+        problems = status_page_taken(key, definition[:host], valid, claimed)
+        errors_found << "#{definition[:defined_in]}: status page #{key}: #{problems.to_sentence}" if problems.any?
+        claimed[definition[:host]] = key if problems.none? && definition[:host]
+        problems.none?
+      end
+
+      # A host moving between this repo's pages is let go before it's taken,
+      # so the unique index never sees it twice.
+      status_pages.where(key: accepted.keys).where.not(host: nil).each do |page|
+        page.update_columns(host: nil) if page.host != accepted[page.key][:host]
+      end
+      accepted.each do |key, definition|
+        transaction(requires_new: true) { status_pages.find_or_initialize_by(key: key).update!(definition) }
+      rescue ActiveRecord::RecordNotUnique
+        errors_found << "#{definition[:defined_in]}: status page #{key}: host #{definition[:host]} is already another page's"
+      end
+      status_pages.reset
+    end
+
+    def status_page_definition(key, entry, monitor_keys)
+      return [ nil, [ "not a valid key (lowercase letters, digits, - and _)" ] ] unless key.match?(KEY)
+      return [ nil, [ "should be a map of title, host and lines" ] ] unless entry.is_a?(Hash)
+
+      entry = entry.transform_keys(&:to_s)
+      problems = []
+      unknown = entry.keys - PAGE_FIELDS
+      problems << "unknown #{"field".pluralize(unknown.size)} #{unknown.join(", ")}" if unknown.any?
+
+      title = entry.fetch("title") { key.titleize }
+      problems << "title must be text" unless title.is_a?(String) && title.strip.present?
+      host = entry["host"]
+      if entry.key?("host") && !(host.is_a?(String) && host.strip.downcase.match?(HOST_NAME))
+        problems << "host must be a host name, such as status.example.com"
+      end
+
+      lines = entry["lines"]
+      if lines.is_a?(Hash) && lines.any?
+        lines = lines.to_h { |name, members| [ name.to_s.strip, members.is_a?(String) ? [ members ] : members ] }
+        lines.each { |name, members| problems.concat line_problems(name, members, monitor_keys) }
+      else
+        problems << "needs lines: each line's name, and the monitors it rolls up"
+      end
+      return [ nil, problems ] if problems.any?
+
+      [ { title: title.strip, host: host&.strip&.downcase, lines: lines.map { |name, members| { "name" => name, "monitors" => members.uniq } } }, [] ]
+    end
+
+    def line_problems(name, members, monitor_keys)
+      return [ "a line needs a name" ] if name.empty?
+      return [ "line #{name} should list monitor keys, such as [booko-au]" ] unless members.is_a?(Array) && members.any? && members.all?(String)
+
+      missing = members.reject { |member| monitor_keys.include?(member) }
+      missing.any? ? [ "line #{name} names #{missing.to_sentence}, which #{missing.one? ? "isn't a monitor" : "aren't monitors"} in this repo" ] : []
+    end
+
+    # A page's key is its URL, and its host shows only it, so both are its
+    # alone across every source. A host this repo's page has is free only if
+    # this sync gives that page another; one an invalid page keeps, it keeps.
+    def status_page_taken(key, host, valid, claimed)
+      if (other = StatusPage.where(key: key).where.not(source_id: id).includes(:source).first)
+        return [ "is already a status page in #{other.source.name}" ]
+      end
+      return [] unless host
+      return [ "host #{host} is already page #{claimed[host]}'s" ] if claimed[host]
+
+      holder = StatusPage.where(host: host).where.not(key: key).includes(:source).first
+      if holder.nil? then []
+      elsif holder.source_id != id then [ "host #{host} is already #{holder.source.name}'s page" ]
+      elsif valid.key?(holder.key) && valid[holder.key][:host] != host then []
+      else [ "host #{host} is already page #{holder.key}'s" ]
+      end
     end
 
     def definition_for(key, entry)

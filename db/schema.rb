@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_26_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   create_table "alert_channels", force: :cascade do |t|
     t.string "type", null: false
     t.boolean "enabled", default: true, null: false
@@ -91,6 +91,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_120000) do
     t.datetime "fetch_failing_since"
   end
 
+  create_table "status_pages", force: :cascade do |t|
+    t.integer "source_id", null: false
+    t.string "key", null: false
+    t.string "title", null: false
+    t.string "host"
+    t.json "lines", default: [], null: false
+    t.string "defined_in", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["host"], name: "index_status_pages_on_host", unique: true
+    t.index ["key"], name: "index_status_pages_on_key", unique: true
+    t.index ["source_id"], name: "index_status_pages_on_source_id"
+  end
+
   create_table "uptime_checks", force: :cascade do |t|
     t.integer "monitor_id", null: false
     t.string "status", null: false
@@ -168,6 +182,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_120000) do
   add_foreign_key "alert_deliveries", "alerts"
   add_foreign_key "alerts", "uptime_monitors", column: "monitor_id"
   add_foreign_key "oidc_sessions", "users"
+  add_foreign_key "status_pages", "sources"
   add_foreign_key "uptime_checks", "uptime_monitors", column: "monitor_id"
   add_foreign_key "uptime_monitors", "sources"
   add_foreign_key "uptime_state_changes", "uptime_monitors", column: "monitor_id"

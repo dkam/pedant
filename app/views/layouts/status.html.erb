@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title><%= content_for(:title) %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%# Follows the system's light or dark, with no picker (ADR 0028). %>
+    <meta name="color-scheme" content="light dark">
+    <%# Left open in a tab, it reloads itself: every minute, as checks run. %>
+    <meta http-equiv="refresh" content="60">
+    <%= stylesheet_link_tag :app %>
+  </head>
+
+  <%# The public's page (ADR 0040): no sign-in, no session, no script, and
+      nothing that names the app behind it. %>
+  <body class="bg-canvas text-ink">
+    <main class="mx-auto max-w-2xl px-4 py-10">
+      <%= yield %>
+    </main>
+  </body>
+</html>

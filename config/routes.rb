@@ -1,4 +1,14 @@
 Rails.application.routes.draw do
+  # A status page's own host (ADR 0040) shows that page at / and nothing else
+  # of Pedant: no sign-in, /mcp, pushes or /up. First, so nothing below
+  # answers there. Assets and public/ files are served before routing.
+  constraints(->(request) { StatusPage.for_host(request.host) }) do
+    get "/", to: "status_pages#show", as: :status_host_root
+    match "*path", to: "status_pages#not_found", via: :all, format: false
+  end
+  # Each status page on Pedant's own host, without sign-in.
+  get "status/:page", to: "status_pages#show", as: :status_page
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   get "up" => "rails/health#show", as: :rails_health_check
 
