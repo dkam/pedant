@@ -92,3 +92,12 @@ status_pages:
 - A later JSON endpoint is a thin controller over `Readout::StatusPage#to_h`.
 - The 90-day uptime carries whatever Pedant recorded wrongly before 0.12.2;
   `pedant:offline` sets those right (ADR 0041).
+
+## Amendment (2026-12-04)
+
+In 0.14.0 a status page's host still answered websockets: Rails mounts Action
+Cable ahead of every route, so `/cable` reached it before the host's
+catch-all. From 0.14.1, `config.action_cable.mount_path` is nil and
+config/routes.rb mounts Action Cable after the status host's routes, so the
+host answers `/cable` with a 404 like anything else. Pedant's own host keeps
+it, for the dashboard's live updates.

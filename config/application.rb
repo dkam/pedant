@@ -23,6 +23,11 @@ module Pedant
     require_relative "../lib/middleware/push_token_filter"
     config.middleware.insert_before Rails::Rack::Logger, PushTokenFilter
 
+    # Action Cable (the dashboard's live updates) is mounted in config/routes.rb,
+    # after a status page's own host has taken its routes (ADR 0040). Rails would
+    # otherwise mount it ahead of every route, and answer websockets there too.
+    config.action_cable.mount_path = nil
+
     # The client's address (ADR 0027). Every request comes through Caddy, which
     # sets X-Forwarded-For to the client, then Thruster, which appends Docker's
     # gateway. remote_ip skips trusted proxies to reach the client.

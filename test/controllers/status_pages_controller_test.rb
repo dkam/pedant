@@ -70,6 +70,21 @@ class StatusPagesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Rails mounts Action Cable ahead of every route, so it would answer on the
+  # status host too unless routes.rb mounts it after the status host's routes.
+  # Its own 404 for a request that isn't a websocket says "Page not found";
+  # the status host's is empty.
+  test "a page's own host has no websocket endpoint, while Pedant's host keeps its own" do
+    host! "status.booko.info"
+    get "/cable"
+    assert_response :not_found
+    assert_empty response.body
+
+    host! "www.example.com"
+    get "/cable"
+    assert_equal "Page not found", response.body
+  end
+
   test "Pedant's own host is as it was" do
     get "/"
 

@@ -9,6 +9,10 @@ Rails.application.routes.draw do
   # Each status page on Pedant's own host, without sign-in.
   get "status/:page", to: "status_pages#show", as: :status_page
 
+  # The dashboard's live updates. Here rather than where Rails puts it, ahead
+  # of every route, so the status host above doesn't answer websockets.
+  mount ActionCable.server => "/cable"
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   get "up" => "rails/health#show", as: :rails_health_check
 
