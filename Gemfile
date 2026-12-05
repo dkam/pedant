@@ -46,7 +46,7 @@ gem "jwt"
 
 # The read-only MCP server at /mcp (ADR 0025): the official gem, as splat and
 # spool use, rather than a hand-rolled protocol.
-gem "mcp", "~> 1.11"
+gem "mcp", "~> 1.12"
 
 # Pedant's own errors, sent to Splat over the Sentry protocol (ADR 0035). Off
 # unless SENTRY_DSN is set, so development and test send nothing.
