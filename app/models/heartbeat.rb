@@ -42,7 +42,7 @@ class Heartbeat
 
   private
     def overdue
-      late = Uptime::Monitor.active.where(kind: %w[ http tcp ]).order(:key).select do |monitor|
+      late = Uptime::Monitor.active.where.not(kind: "push").order(:key).select do |monitor|
         since(monitor.last_checked_at || monitor.created_at) < @now - monitor.interval.seconds - SLACK
       end
       "#{late.size} #{"check".pluralize(late.size)} overdue: #{late.map(&:key).join(", ")}" if late.any?

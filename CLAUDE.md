@@ -46,8 +46,8 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   ssh with a deploy key it makes and host keys pinned when the source is added
   (ADR 0037). A local-path source is for development and tests. Pedant keeps
   only what it observed, and its UI never edits monitors.
-- **Active checks:** HTTP (and TCP, TLS expiry) on a schedule, storing up/down,
-  when it last changed, and how often it flaps. Code is in `app/models/uptime/`
+- **Active checks:** HTTP, TCP and certificate expiry (`tls:`, ADR 0043) on a
+  schedule, storing up/down, when it last changed, and how often it flaps. Code is in `app/models/uptime/`
   (namespaced: a top-level `Monitor` collides with Ruby's).
 - **Push monitors:** jobs call `/api/push/<token>?status=up|down&msg=…&ping=…`,
   Kuma's own URL shape, so moving a job means changing only the hostname in
@@ -192,9 +192,9 @@ a local Pedant is `http://localhost:3036/auth/callback`. While setup is open,
 starting the server prints the setup code; `bin/rails pedant:setup_code` prints it again, and
 `pedant:reset_password` and `pedant:reset_oidc` reopen it.
 
-## Not available on this machine
+## Rubberneck
 
-- **rubberneck** isn't checked out, so its liveness model (#5 suggests reusing
-  it: a state read as "did it change, and how often does it flap") can't be
-  read from here. The idea is described in #5 section 1; build from that
-  description.
+rubberneck is checked out at `../rubberneck`, and is being retired for Pedant
+(Booko/booko-services#69). Pedant keeps the parts of it worth keeping: disk
+forecasts (ADR 0023) and certificate expiry (ADR 0043). Its liveness model
+(#5 section 1: "did it change, and how often does it flap") is ADR 0026.

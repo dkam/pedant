@@ -50,6 +50,8 @@ monitors:
     expect_json: { queue_status: healthy }
   redis:
     tcp: redis.local:6379
+  example-cert:
+    tls: example.com      # its certificate: warn 14 days out, down 7 (warn_within, down_within)
   nightly-backup:
     push: sha256:9f2c…    # bin/rails pedant:push_token prints a token and this digest
     schedule: "0 2 * * *"

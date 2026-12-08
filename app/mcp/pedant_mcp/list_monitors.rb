@@ -9,7 +9,7 @@ module PedantMcp
     input_schema(
       properties: {
         state: { type: "string", enum: Uptime::Monitor::STATES, description: "Only monitors in this state." },
-        kind: { type: "string", enum: Uptime::Monitor::KINDS, description: "Only this kind: http, tcp or push." },
+        kind: { type: "string", enum: Uptime::Monitor::KINDS, description: "Only this kind: http, tcp, tls (a certificate's expiry) or push." },
         include_retired: { type: "boolean", description: "Include monitors removed from monitors.yml. Default false." }
       }
     )

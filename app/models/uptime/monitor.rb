@@ -5,7 +5,8 @@
 # - pending: no conclusive result yet.
 # - up / down: down only once failures in a row exceed `retries`. While
 #   retrying it stays up (#retrying?), so a blip isn't counted as a flap.
-# - warn: a pushed value is past its warn limit. Not a failure, not a flap.
+# - warn: a pushed value is past its warn limit, or a certificate expires
+#   within warn_within. Not a failure, not a flap.
 # - unknown: Pedant couldn't tell, because its own connection or name lookups
 #   were down (Uptime::Connectivity). It neither counts as a failure nor
 #   clears one.
@@ -15,7 +16,7 @@ class Uptime::Monitor < ApplicationRecord
   include Push, Outages
 
   STATES = %w[ pending up warn down unknown ].freeze
-  KINDS = %w[ http tcp push ].freeze
+  KINDS = %w[ http tcp tls push ].freeze
 
   belongs_to :source
   has_many :checks, dependent: :delete_all
@@ -107,6 +108,7 @@ class Uptime::Monitor < ApplicationRecord
     case kind
     when "http" then Uptime::HttpCheck.new(target: target, timeout: timeout, options: options).call
     when "tcp" then Uptime::TcpCheck.new(target: target, timeout: timeout).call
+    when "tls" then Uptime::TlsCheck.new(target: target, timeout: timeout, options: options).call
     when "push" then missed_push
     end
   end

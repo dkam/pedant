@@ -362,6 +362,42 @@ class SourceTest < ActiveSupport::TestCase
     assert_match(/unknown field.*expect_status/, source.sync_error_list.join)
   end
 
+  test "a tls monitor watches a host's certificate, hourly, warning 14 days out and down 7 days out" do
+    source = monitor_source("monitors.yml" => {
+      "booko-cert" => { "name" => "booko.com.au certificate", "tls" => "booko.com.au" },
+      "relay-cert" => { "tls" => "relay.silodrive.io:8443", "warn_within" => "30d", "down_within" => "10d", "interval" => "6h" }
+    })
+
+    source.sync!
+
+    assert_empty source.sync_error_list
+    booko = source.monitors.find_by!(key: "booko-cert")
+    assert_equal [ "tls", "booko.com.au", 3600, 10, 1 ], [ booko.kind, booko.target, booko.interval, booko.timeout, booko.retries ]
+    assert_equal({ "warn_within" => 14.days.to_i, "down_within" => 7.days.to_i, "remind_every" => 86_400 }, booko.options)
+
+    relay = source.monitors.find_by!(key: "relay-cert")
+    assert_equal [ "relay.silodrive.io:8443", 21_600 ], [ relay.target, relay.interval ]
+    assert_equal [ 30.days.to_i, 10.days.to_i ], relay.options.values_at("warn_within", "down_within")
+  end
+
+  test "tls entries are checked" do
+    {
+      { "tls" => "https://booko.com.au/" } => /tls must be a host/,
+      { "tls" => "booko.com.au:" } => /tls must be a host/,
+      { "tls" => "booko.com.au:99999" } => /port/,
+      { "tls" => "" } => /tls must be a host/,
+      { "tls" => "booko.com.au", "warn_within" => "soon" } => /warn_within must be a duration/,
+      { "tls" => "booko.com.au", "down_within" => 0 } => /down_within must be a duration/,
+      { "tls" => "booko.com.au", "warn_within" => "7d", "down_within" => "7d" } => /warn_within must be longer than down_within/,
+      { "tls" => "booko.com.au", "expect_status" => "200" } => /unknown field.*expect_status/
+    }.each do |entry, pattern|
+      source = monitor_source("monitors.yml" => { "cert" => entry })
+      source.sync!
+      assert_empty source.monitors, "expected #{entry.inspect} to be refused"
+      assert_match pattern, source.sync_error_list.join
+    end
+  end
+
   test "an http monitor can check its body for text or JSON values" do
     source = monitor_source("monitors.yml" => {
       "tuber" => { "http" => "http://100.111.0.120:9101/metrics", "expect_body" => "tuber_" },

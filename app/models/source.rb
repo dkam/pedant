@@ -25,11 +25,14 @@ class Source < ApplicationRecord
   FIELDS = {
     "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify remind_every ],
     "tcp" => %w[ name interval timeout retries remind_every ],
+    "tls" => %w[ name interval timeout retries remind_every warn_within down_within ],
     "push" => %w[ name interval schedule timezone grace max_runtime value from remind_every ]
   }.freeze
   DEFAULTS = {
     "http" => { "interval" => 60, "timeout" => 10, "retries" => 1, "expect_status" => "200-299", "tls_verify" => true, "remind_every" => 86_400 },
     "tcp" => { "interval" => 60, "timeout" => 10, "retries" => 1, "remind_every" => 86_400 },
+    # A certificate changes slowly: hourly is plenty (ADR 0043).
+    "tls" => { "interval" => 3600, "timeout" => 10, "retries" => 1, "remind_every" => 86_400, "warn_within" => 1_209_600, "down_within" => 604_800 },
     "push" => { "grace" => 60, "remind_every" => 86_400 }
   }.freeze
   MIN_INTERVAL = 20
@@ -38,6 +41,8 @@ class Source < ApplicationRecord
   # Keys and array indexes joined with dots: queues.fetch.paused, workers.0.alive.
   JSON_PATH = /\A[^.]+(\.[^.]+)*\z/
   HOST_PORT = /\A(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):(\d+)\z/
+  # A host on its own, for a tls monitor on port 443.
+  HOST = /\A(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])\z/
   VALUE_FIELDS = %w[ label unit warn_above warn_below down_above down_below forecast ].freeze
   FORECAST_FIELDS = %w[ reaches down_within warn_within ].freeze
   # 30s, 5m, 3h, 1d, or plain seconds.
@@ -377,7 +382,7 @@ class Source < ApplicationRecord
       problems << "unknown #{"field".pluralize(unknown.size)} for a #{kind} monitor: #{unknown.join(", ")}" if unknown.any?
 
       settings = DEFAULTS.fetch(kind).merge(entry)
-      %w[ interval timeout grace max_runtime remind_every ].each { |field| settings[field] = seconds(settings[field]) if settings.key?(field) }
+      %w[ interval timeout grace max_runtime remind_every warn_within down_within ].each { |field| settings[field] = seconds(settings[field]) if settings.key?(field) }
       settings["remind_every"] = nil if entry["remind_every"] == "never"
       settings["value"] = with_forecast_in_seconds(settings["value"]) if settings.key?("value")
       settings["from"] = Array.wrap(settings["from"]).map { |source| source.to_s.strip } if settings["from"].is_a?(String) || settings["from"].is_a?(Array)
@@ -385,6 +390,7 @@ class Source < ApplicationRecord
       problems.concat case kind
       when "http" then http_problems(target, settings)
       when "tcp" then tcp_problems(target, settings)
+      when "tls" then tls_problems(target, settings)
       when "push" then push_problems(target, entry, settings)
       end
       problems << "remind_every must be a duration of at least 5 minutes, or never" unless settings["remind_every"].nil? || (settings["remind_every"].is_a?(Integer) && settings["remind_every"] >= 300)
@@ -394,7 +400,7 @@ class Source < ApplicationRecord
         kind: kind, target: target,
         interval: settings["interval"],
         timeout: settings.fetch("timeout", 0), retries: settings.fetch("retries", 0), grace: settings.fetch("grace", 0),
-        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "remind_every")
+        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "remind_every", "warn_within", "down_within")
       }
       [ definition, problems ]
     end
@@ -428,6 +434,22 @@ class Source < ApplicationRecord
         problems << "tcp port must be between 1 and 65535" unless match[1].to_i.between?(1, 65_535)
       else
         problems << "tcp must be host:port, such as pg01:5432"
+      end
+      problems + timing_problems(settings)
+    end
+
+    def tls_problems(target, settings)
+      problems = []
+      if (match = HOST_PORT.match(target))
+        problems << "tls port must be between 1 and 65535" unless match[1].to_i.between?(1, 65_535)
+      elsif !target.match?(HOST)
+        problems << "tls must be a host, or host:port, such as booko.com.au"
+      end
+      %w[ warn_within down_within ].each do |name|
+        problems << "#{name} must be a duration, such as 14d" unless settings[name].is_a?(Integer) && settings[name].positive?
+      end
+      if problems.none? && settings["warn_within"] <= settings["down_within"]
+        problems << "warn_within must be longer than down_within"
       end
       problems + timing_problems(settings)
     end

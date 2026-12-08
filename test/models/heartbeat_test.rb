@@ -36,6 +36,19 @@ class HeartbeatTest < ActiveSupport::TestCase
     assert_equal [ "1 check overdue: splat" ], heartbeat.problems
   end
 
+  test "an overdue certificate check is a fault too" do
+    write_monitor_files(@source.path, "certs/monitors.yml" => { "booko-cert" => { "tls" => "booko.com.au" } })
+    @source.sync!
+    cert = @source.monitors.find_by!(key: "booko-cert")
+    cert.record(Uptime::Result.new(status: "up"))
+
+    travel 1.hour + 5.minutes + 1.second
+    Uptime::Monitor.where.not(id: cert.id).update_all(last_checked_at: Time.current)
+    @source.sync!
+
+    assert_equal [ "1 check overdue: booko-cert" ], heartbeat.problems
+  end
+
   test "each clock starts no earlier than Pedant did, so a restart isn't a fault" do
     travel 2.hours
     @started_at = 1.minute.ago
