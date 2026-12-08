@@ -210,3 +210,13 @@ without Gitea access. The issue remains the place for discussion.
   minute, which says `ok` only while checks are made, Pedant can tell up from
   down, and its sources are current. Splat opens an issue when one is missed
   or says `error`.
+- [`decisions/0040-status-pages-defined-in-git.md`](decisions/0040-status-pages-defined-in-git.md)
+  defines public status pages in git, each line a rollup of monitors, to
+  replace Kuma's status.booko.info.
+- [`decisions/0041-pedant-offline-set-right-after-the-fact.md`](decisions/0041-pedant-offline-set-right-after-the-fact.md)
+  adds `pedant:offline`, which sets right a time when Pedant recorded its own
+  outage as its monitors going down.
+- [`decisions/0042-shelflife-deploys-from-its-own-repo-on-hetz01.md`](decisions/0042-shelflife-deploys-from-its-own-repo-on-hetz01.md)
+  deploys ShelfLife from shelflife/shelflife-infra through a doco-cd on
+  hetz01, which Pedant reads as one more source. CI builds the images to
+  ghcr.io, and Caddy holds requests while a deploy restarts the app.
