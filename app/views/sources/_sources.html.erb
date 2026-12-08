@@ -95,7 +95,7 @@
                 <div class="min-w-0">
                   <%= form.label :url, "Git URL", class: "label", for: "source_#{source.id}_switch_url" %>
                   <%= form.text_field :url, required: true, class: "field font-mono", id: "source_#{source.id}_switch_url",
-                        placeholder: "ssh://git@git.booko.info:2222/Booko/booko-services.git" %>
+                        placeholder: "ssh://git@git.example.com/ops/stacks.git" %>
                 </div>
                 <div class="min-w-0">
                   <%= form.label :branch, "Branch", class: "label", for: "source_#{source.id}_switch_branch" %>
@@ -120,11 +120,11 @@
       <div class="grid gap-5 @lg:grid-cols-[1fr_2fr]">
         <div>
           <%= form.label :name, "Name", class: "label" %>
-          <%= form.text_field :name, required: true, placeholder: "booko-services", class: "field" %>
+          <%= form.text_field :name, required: true, placeholder: "stacks", class: "field" %>
         </div>
         <div>
           <%= form.label :url, "Git URL", class: "label" %>
-          <%= form.text_field :url, placeholder: "ssh://git@git.booko.info:2222/Booko/booko-services.git", class: "field font-mono" %>
+          <%= form.text_field :url, placeholder: "ssh://git@git.example.com/ops/stacks.git", class: "field font-mono" %>
           <p class="hint">ssh, with a deploy key Pedant makes, or https for a public repo. Never a token in the URL.</p>
         </div>
         <div>

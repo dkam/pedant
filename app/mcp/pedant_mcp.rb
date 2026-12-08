@@ -19,14 +19,16 @@ module PedantMcp
       tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, About ],
       configuration: MCP::Configuration.new(exception_reporter: method(:report_exception)),
       instructions: <<~TEXT
-        Pedant watches Booko's services: HTTP and TCP checks on a schedule, and
-        push monitors that jobs call when they run. This server only reads.
+        Pedant watches a fleet's services: HTTP, TCP and certificate (tls)
+        checks on a schedule, and push monitors that jobs call when they run.
+        This server only reads.
         Monitors are defined in monitors.yml files in the stacks repos, so any
         change to a monitor is a pull request there, not a call here.
 
         States: up; down (failures in a row passed its retries, or a push was
         missed or reported down); warn (a pushed value is past a warn limit, or
-        forecast to reach its level soon); pending (no conclusive result yet);
+        forecast to reach its level soon; or a certificate expires within its
+        warn_within, and is down within its down_within); pending (no conclusive result yet);
         unknown (Pedant's own connection or name lookups were down, so it
         couldn't tell; never alerted). "Flapping" is how often it went down: down_in_24h and
         down_in_7d count the outages in that window, including one that

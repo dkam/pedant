@@ -344,7 +344,7 @@ class Source < ApplicationRecord
 
     def line_problems(name, members, monitor_keys)
       return [ "a line needs a name" ] if name.empty?
-      return [ "line #{name} should list monitor keys, such as [booko-au]" ] unless members.is_a?(Array) && members.any? && members.all?(String)
+      return [ "line #{name} should list monitor keys, such as [website]" ] unless members.is_a?(Array) && members.any? && members.all?(String)
 
       missing = members.reject { |member| monitor_keys.include?(member) }
       missing.any? ? [ "line #{name} names #{missing.to_sentence}, which #{missing.one? ? "isn't a monitor" : "aren't monitors"} in this repo" ] : []
@@ -443,7 +443,7 @@ class Source < ApplicationRecord
       if (match = HOST_PORT.match(target))
         problems << "tls port must be between 1 and 65535" unless match[1].to_i.between?(1, 65_535)
       elsif !target.match?(HOST)
-        problems << "tls must be a host, or host:port, such as booko.com.au"
+        problems << "tls must be a host, or host:port, such as example.com"
       end
       %w[ warn_within down_within ].each do |name|
         problems << "#{name} must be a duration, such as 14d" unless settings[name].is_a?(Integer) && settings[name].positive?

@@ -3,8 +3,8 @@
 # isn't Pedant says so. It says "ok" only while Pedant is doing its job, not
 # merely running:
 #
-# - its checks are being made: no HTTP or TCP monitor has gone SLACK past its
-#   interval unchecked;
+# - its checks are being made: no active check (http, tcp or tls) has gone
+#   SLACK past its interval unchecked;
 # - it can tell up from down: no monitor is still unknown at a check SLACK
 #   after it went unknown (Uptime::Connectivity). Once is a blip;
 # - its sources are current: each has synced within STALE, and none has failed

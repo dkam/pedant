@@ -88,8 +88,8 @@ class SourceStatusPagesTest < ActiveSupport::TestCase
       { "booko" => { "title" => "", "lines" => { "Booko" => [ "booko-au" ] } } } => "status page booko: title must be text",
       { "booko" => { "host" => "https://status.booko.info/", "lines" => { "Booko" => [ "booko-au" ] } } } => "status page booko: host must be a host name, such as status.example.com",
       { "booko" => { "title" => "Booko" } } => "status page booko: needs lines: each line's name, and the monitors it rolls up",
-      { "booko" => { "lines" => { "Booko" => [] } } } => "status page booko: line Booko should list monitor keys, such as [booko-au]",
-      { "booko" => { "lines" => { "Booko" => { "booko-au" => true } } } } => "status page booko: line Booko should list monitor keys, such as [booko-au]"
+      { "booko" => { "lines" => { "Booko" => [] } } } => "status page booko: line Booko should list monitor keys, such as [website]",
+      { "booko" => { "lines" => { "Booko" => { "booko-au" => true } } } } => "status page booko: line Booko should list monitor keys, such as [website]"
     }.each do |pages, error|
       source = page_source(pages)
       source.sync!

@@ -1,17 +1,28 @@
 # Pedant
 
-The fleet app for Booko's hosts: what runs where, at which version, and whether
-it's up. Named for its most common message: "well, actually, misc01 is running
-1.12.2, and git says 1.12.3."
+A fleet app for a few Docker hosts: what runs where, at which version, and
+whether it's up. Named for its most common message: "well, actually, misc01 is
+running 1.12.2, and git says 1.12.3."
 
-It replaces Uptime Kuma now, and will become a dashboard over
-[doco-cd](https://github.com/kimdre/doco-cd) later. It's built for one fleet
-rather than as a general product.
+It does what Uptime Kuma does, with every monitor and status page defined in
+git, and it's growing into a dashboard over
+[doco-cd](https://github.com/kimdre/doco-cd). It was built for Booko's fleet,
+but nothing in it is Booko's: the monitors, pages and hosts all come from your
+own stacks repos and Pedant's settings. It does assume a few things:
+
+- **Hosts on a [Tailscale](https://tailscale.com) tailnet.** Pushes are taken
+  from the tailnet's addresses unless a monitor's `from:` names others.
+- **Stacks repos in git,** which Pedant clones over ssh with a deploy key of
+  its own, or reads from a local path.
+- **For its own heartbeat, a Sentry-compatible endpoint** (Sentry, GlitchTip
+  or Splat) taking cron check-ins, if `SENTRY_DSN` is set.
 
 ## What it does
 
 - **HTTP and TCP checks** on a schedule. An HTTP check can expect a status
   range, text in the body, or values at JSON paths.
+- **Certificate expiry:** a `tls:` monitor warns 14 days before a site's
+  certificate expires, and is down (and alerts) 7 days before.
 - **Push monitors** for jobs, at Kuma's URL shape
   (`/api/push/<token>?status=up&msg=…&ping=…`), so moving a job means changing
   only the hostname. A push can be on an interval or a cron schedule, mark a
