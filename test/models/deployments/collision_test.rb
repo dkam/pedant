@@ -81,6 +81,39 @@ class Deployments::CollisionTest < ActiveSupport::TestCase
     assert_no_difference(-> { Alert.count }) { Deployments::Collision.check! }
   end
 
+  # doco-cd doesn't deploy a file it can't read, so the clash still runs.
+  test "it isn't resolved while the host's deploy file has a problem, and one on another host doesn't hold it back" do
+    Deployments::Collision.check!
+    git_source({ ".doco-cd.grab01.yml" => "name: [ unclosed\n" }, "koti-stacks")
+
+    recommit(@shelflife, ".doco-cd.hetz01.yml" => "name: [ unclosed\n")
+    assert_no_difference(-> { Alert.count }) { Deployments::Collision.check! }
+    assert_nil Deployments::Collision.sole.resolved_at
+
+    recommit(@shelflife, shelflife_files("shelflife-web"))
+    assert_difference(-> { Alert.where(kind: "collision_resolved").count }, 1) { Deployments::Collision.check! }
+  end
+
+  test "two checks that both find it gone alert it fixed once" do
+    Deployments::Collision.check!
+    recommit(@shelflife, shelflife_files("shelflife-web"))
+    first, second = Deployments::Collision.find(Deployments::Collision.sole.id), Deployments::Collision.sole
+
+    first.resolve!(Time.current)
+    second.resolve!(Time.current)
+
+    assert_equal 1, Alert.where(kind: "collision_resolved").count
+  end
+
+  test "one fixed within a minute says so" do
+    Deployments::Collision.check!
+    travel 20.seconds
+    recommit(@shelflife, shelflife_files("shelflife-web"))
+    Deployments::Collision.check!
+
+    assert_equal "It was for under a minute.", Alert.last.message
+  end
+
   test "a source that isn't a git checkout doesn't hold back a fix" do
     Deployments::Collision.check!
     monitor_source("monitors.yml" => {}).sync!

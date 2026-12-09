@@ -17,17 +17,28 @@ class Deployments::Compose
   # A published host port, or a range of them. ip is nil for every address.
   Binding = Data.define(:protocol, :ip, :from, :to) do
     # Whether the two can't both be bound: the same protocol, a port in common,
-    # and the same address, or either on every address.
+    # and the same address, or one on an address that covers the other's.
     def clashes?(other)
       protocol == other.protocol && from <= other.to && other.from <= to &&
-        (every_address? || other.every_address? || ip == other.ip)
+        (ip == other.ip || covers?(other) || other.covers?(self))
     end
 
-    def every_address? = ip.nil? || ip == "0.0.0.0" || ip == "::"
+    # No address is every one. 0.0.0.0 is every IPv4 one and :: every IPv6
+    # one, which Docker binds apart: 8080:80 binds both.
+    def covers?(other) = ip.nil? || (ip == "0.0.0.0" && !other.ipv6?) || (ip == "::" && other.ipv6?)
+
+    def ipv6? = ip.to_s.include?(":")
 
     # "8080/tcp", or "5000-5010/udp"
     def to_s = "#{from}#{"-#{to}" if to != from}/#{protocol}"
   end
+
+  # What Pedant reads of a service. A later file's ports, volumes and networks
+  # are added to the earlier ones', as compose merges them, unless it marks
+  # them !override. Anything else it sets replaces the earlier setting, and
+  # !reset removes one.
+  SETTINGS = %w[ image build profiles container_name network_mode ].freeze
+  ADDED = %w[ ports volumes networks ].freeze
 
   # paths are the compose files from the top of the repo, in order. variables
   # is called the first time a value has a variable in it, for the
@@ -76,8 +87,7 @@ class Deployments::Compose
     end
 
     # Each service's settings, and the volumes and networks declared at the
-    # top. A later file's ports are added to the earlier one's, as compose
-    # merges them; anything else it sets overrides.
+    # top, each file merged into the ones before it.
     def merged
       services, volumes, networks = {}, {}, {}
       @paths.each do |path|
@@ -89,19 +99,48 @@ class Deployments::Compose
           next unless service.is_a?(Hash)
 
           @notes << "#{name} extends another service, which Pedant doesn't follow" if service.key?("extends")
-          settings = services.fetch(name.to_s, {}).merge(service.slice("image", "build", "profiles", "container_name"))
-          settings["ports"] = Array(settings["ports"]) + Array(service["ports"]) if service.key?("ports")
-          services[name.to_s] = settings
+          services[name.to_s] = merge_service(services.fetch(name.to_s, {}), service)
         end
         [ [ volumes, compose["volumes"] ], [ networks, compose["networks"] ] ].each do |declared, top|
-          next unless top.is_a?(Hash)
-
-          top.each { |key, settings| declared[key.to_s] = declared.fetch(key.to_s, {}).merge(settings.is_a?(Hash) ? settings : {}) }
+          top.each { |key, settings| merge_declared(declared, key.to_s, settings) } if top.is_a?(Hash)
         end
       rescue Psych::Exception => error
         @problems << error.message
       end
       [ services, volumes, networks ]
+    end
+
+    # A service's settings, with a later file's merged in (SETTINGS, ADDED).
+    def merge_service(earlier, later)
+      settings = earlier.merge(later.slice(*SETTINGS, *ADDED))
+      ADDED.each do |key|
+        next unless later.key?(key)
+
+        replaced = later[key].is_a?(Yaml::Override) || later[key].is_a?(Yaml::Reset)
+        settings[key] = (replaced ? [] : entries(earlier[key])) + entries(later[key])
+      end
+      settings.reject { |_key, value| value.is_a?(Yaml::Reset) }
+    end
+
+    # A volume or network declared at the top: a later file's settings for it
+    # are merged into the earlier ones', unless it marks them !override or
+    # !reset.
+    def merge_declared(declared, key, settings)
+      case settings
+      when Yaml::Reset then declared.delete(key)
+      when Yaml::Override then declared[key] = settings
+      else declared[key] = declared.fetch(key, {}).merge(settings.is_a?(Hash) ? settings : {})
+      end
+    end
+
+    # A list's entries, or a map's keys, since a service's networks can be
+    # either.
+    def entries(value)
+      case value
+      when Hash then value.keys.map(&:to_s)
+      when Array then value
+      else []
+      end
     end
 
     # What the stack takes on its host that no other stack can also have. A
@@ -110,16 +149,41 @@ class Deployments::Compose
     def claims_in(services, volumes, networks)
       claims = services.sort.flat_map do |name, service|
         container = filled(service["container_name"])
-        bindings = Array(service["ports"]).filter_map { |port| binding_for(port) }.uniq
+        bindings = service.fetch("ports", []).filter_map { |port| binding_for(port) }.uniq
         [ (Claim.new(kind: "container_name", value: container, service: name) if container),
           *bindings.map { |binding| Claim.new(kind: "port", value: binding, service: name) } ].compact
       end
-      claims + created(volumes, "volume") + created(networks, "network")
+      claims + created(volumes.slice(*mounted(services)), "volume") + created(networks.slice(*joined(services)), "network")
     end
 
-    # The volumes or networks a stack names and creates. One without a name is
-    # its own, prefixed with the project's name, and an external one is
-    # someone else's.
+    # The top-level volumes the services mount, by key: the source of a short
+    # mapping (data:/var/lib/data), or of a long one of type volume. Compose
+    # doesn't create one that no service it starts mounts.
+    def mounted(services)
+      services.values.flat_map { |service| service.fetch("volumes", []) }.filter_map do |mount|
+        if mount.is_a?(Hash)
+          filled(mount["source"]) if mount["type"] == "volume"
+        elsif (text = filled(mount))&.include?(":")
+          source = text.split(":").first
+          source unless source.start_with?("/", ".", "~")
+        end
+      end.uniq
+    end
+
+    # The top-level networks the services join, by key: those each names, or
+    # the default one for a service that names none. A service with a
+    # network_mode joins none.
+    def joined(services)
+      services.values.flat_map do |service|
+        next [] if service["network_mode"]
+
+        service.fetch("networks", []).presence || [ "default" ]
+      end.map(&:to_s).uniq
+    end
+
+    # Of the volumes or networks the services use, those the stack names and
+    # creates. One without a name is its own, prefixed with the project's
+    # name, and an external one is someone else's.
     def created(declared, kind)
       declared.filter_map do |_key, settings|
         next if settings["external"]

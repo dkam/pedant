@@ -87,6 +87,6 @@ class Readout::AlertsTest < ActiveSupport::TestCase
 
     assert_nil alert[:monitor]
     assert_equal({ host: "hetz01", kind: "name", value: "shelflife",
-                   declared_in: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ] }, alert[:collision])
+                   claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ] }, alert[:collision])
   end
 end

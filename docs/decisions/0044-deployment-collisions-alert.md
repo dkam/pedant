@@ -35,15 +35,24 @@ host, across every source's `.doco-cd.<host>.yml` (`Deployments::Clashes`):
 |---|---|
 | `name` | Two declarations of a stack have the same name, in two files or one |
 | `container_name` | Two services have the same `container_name` |
-| `port` | Two services publish a host port in common, with the same protocol, on the same address or with either on every address. `127.0.0.1:8080` and `0.0.0.0:8080` clash; `127.0.0.1:8080` and `10.0.0.1:8080` don't |
-| `volume` | Two stacks declare a volume with the same `name:`, and neither marks it `external` |
-| `network` | The same, for a network |
+| `port` | Two services publish a host port in common, with the same protocol, on the same address or with one on an address that covers the other's |
+| `volume` | Two stacks create a volume with the same `name:`: each declares it, a service it starts mounts it, and neither marks it `external` |
+| `network` | The same, for a network a service joins |
 
 - **A stack declared twice is one clash of its name,** not also one for each
   port and volume in it: each claim counts once per stack name.
 - **External means "someone else's, on purpose".** One stack creating a
   network and the others joining it as `external` is how Caddy reaches the
   apps, so it isn't a collision. Two creating it is.
+- **An address covers another as Docker binds them.** No address is every
+  one. `0.0.0.0` is every IPv4 one and `::` every IPv6 one, which Docker binds
+  apart: `8080:80` binds both. So `127.0.0.1:8080` and `0.0.0.0:8080` clash,
+  `127.0.0.1:8080` and `10.0.0.1:8080` don't, and nor do `0.0.0.0:80` and
+  `[::]:80`.
+- **Ports that clash are one collision,** named by the ports they span, on
+  the widest address among them: `8080/tcp`, `0.0.0.0:8080/tcp`, or
+  `127.0.0.1:8080/tcp` for two stacks on that address alone. Two groups on
+  one port at different addresses are two collisions.
 - **A port that isn't published claims nothing:** a container port alone, or
   `127.0.0.1::80`, which takes any free one.
 - **A value is compared as compose fills it in.** A `${VAR}` comes from
@@ -58,8 +67,13 @@ host, across every source's `.doco-cd.<host>.yml` (`Deployments::Clashes`):
   `Deployments::Desired` keeps doco-cd's side: which files, which profiles,
   and where the variables come from. Only what Pedant uses is read, and what
   it doesn't follow (`include`, `extends`) is noted.
-- **A port's override file adds to the first file's ports,** as compose
-  merges them. Other settings override.
+- **Files merge as compose merges them.** A later file's ports, volumes and
+  networks are added to the earlier ones', unless it marks them `!override`,
+  and `!reset` removes a setting. Other settings override.
+- **Only what compose would create is claimed.** Compose leaves out a volume
+  or network that no service it starts uses, so one used only by a service in
+  a profile that isn't enabled claims nothing. A service with no `networks:`
+  joins `default`, and one with a `network_mode` joins none.
 - The alert names the host, what's claimed, and every stack and service that
   claims it. It links to the deployments page, which lists the same clashes
   with its problems.
@@ -71,11 +85,22 @@ alerted once rather than every minute. It's worked out from git, so a wiped
 database loses only history: the next check opens each collision again, and
 alerts it again.
 
-**A collision isn't resolved while any source's deploy files can't be read**:
-not synced yet, or synced at a commit that's gone from the checkout. Its
-stacks would be missing for that minute, and the collision would be resolved
-and then raised again. A source that isn't a git checkout has no deploy files,
-so it doesn't hold anything back.
+**A collision isn't resolved while what its host's deploy files declare isn't
+all known** (`Desired#settled_on?`). Its stacks would be missing for that
+minute only, and the collision would be resolved and then raised again. That's
+so while:
+
+- any source's deploy files can't be read: it hasn't synced yet, it synced at
+  a commit that's gone from the checkout, or git couldn't read a remote's
+  checkout. A path source that isn't a git checkout has no deploy files, so it
+  doesn't hold anything back.
+- one of the host's deploy files, or the compose or env files they name, has
+  a problem, such as YAML that doesn't parse. doco-cd doesn't deploy a stack
+  it can't read, so what runs is as it was, clash and all. A problem on one
+  host doesn't hold back another's.
+
+Two checks that overlap both see a collision gone, so it's resolved only if
+it's still open, and only the check that resolves it alerts.
 
 **No reminders.** A collision doesn't get worse while it stays, and it stays
 on the deployments page until it's fixed.
@@ -100,6 +125,9 @@ of those is chosen.
 - **Count every port in a range as its own collision.** Rejected: two clashing
   ranges would raise one alert per port. A group of ports that clash is one
   collision, named by the ports it spans (`5000-5010/tcp`).
+- **Claim every volume and network a file declares.** Rejected: one that only
+  a disabled profile's service uses is never created, so it would raise a
+  collision that isn't on the host.
 - **Check open pull requests too,** before the merge deploys. That's where a
   check prevents a collision rather than reports one, and it should come. It's
   left to the PR previews milestone (ADR 0002): telling an open PR from a

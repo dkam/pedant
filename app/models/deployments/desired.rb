@@ -26,8 +26,10 @@ class Deployments::Desired
   # Which commit was read from each source, or why nothing was.
   Read = Data.define(:source, :commit_sha, :note) do
     # Whether its deploy files were read, or it has none to read: false if it
-    # hasn't synced yet, or its commit is gone from the checkout.
-    def settled? = note.nil? || (commit_sha.nil? && source.synced_at.present?)
+    # hasn't synced yet, its commit is gone from the checkout, or git couldn't
+    # read a remote's checkout. A path source with no commit isn't a git
+    # checkout, so it has none.
+    def settled? = note.nil? || (commit_sha.nil? && source.synced_at.present? && !source.remote?)
   end
   # A stack name declared more than once for a host (ADR 0044). declared_in
   # has each "<source> <file>" that declares it, once per declaration.
@@ -58,14 +60,17 @@ class Deployments::Desired
     @duplicates
   end
 
-  # Whether every source's deploy files were read (Read#settled?).
-  def settled? = reads.all?(&:settled?)
+  # Whether what the host's deploy files declare is all known: every source's
+  # were read (Read#settled?), and none of the host's, nor their compose
+  # files, has a problem. doco-cd doesn't deploy a stack with one, so what
+  # runs is as it was, and only Pedant's reading of it is missing.
+  def settled_on?(host) = reads.all?(&:settled?) && !@hosts_with_problems.include?(host)
 
   private
     def read
       return if @reads
 
-      @reads, @problems, stacks, host_names = [], [], [], Set.new
+      @reads, @problems, stacks, host_names, @hosts_with_problems = [], [], [], Set.new, Set.new
       @sources.each do |source|
         read, files = read_source(source)
         @reads << read
@@ -74,7 +79,9 @@ class Deployments::Desired
             @problems << "#{source.name}: #{file} names no host, so its stacks aren't shown. Name it .doco-cd.<host>.yml"
           elsif (match = DEPLOY_FILE.match(file))
             host_names << match[:host]
+            problems_before = @problems.size
             stacks.concat stacks_in(source, read.commit_sha, files, match[:host], file)
+            @hosts_with_problems << match[:host] if @problems.size > problems_before
           end
         end
       end
@@ -91,7 +98,10 @@ class Deployments::Desired
     def read_source(source)
       commit = source.commit_sha
       return [ Read.new(source: source, commit_sha: nil, note: "Not synced yet"), nil ] unless source.synced_at
-      return [ Read.new(source: source, commit_sha: nil, note: "Not a git checkout, so its deploy files aren't read"), nil ] unless commit
+      unless commit
+        note = source.remote? ? "Git couldn't read its checkout, so its deploy files aren't read" : "Not a git checkout, so its deploy files aren't read"
+        return [ Read.new(source: source, commit_sha: nil, note: note), nil ]
+      end
 
       files = source.checkout.files(commit)
       note = "Synced at #{commit.first(7)}, which is no longer in the checkout. The next sync reads it again" unless files
@@ -165,7 +175,7 @@ class Deployments::Desired
           problems << "env file #{entry} isn't in the repo" if explicit
         elsif path.match?(ENCRYPTED)
           variables.add_encrypted(stack.source.checkout.read(commit, path).to_s)
-          notes << "#{path} is encrypted, so an image variable it sets is shown as written"
+          notes << "#{path} is encrypted: an image that uses a variable from it is shown as written, and a port or name that does isn't checked for collisions"
         else
           variables.add_plaintext(stack.source.checkout.read(commit, path).to_s)
         end

@@ -20,8 +20,9 @@ class Deployments::Collision < ApplicationRecord
   delegate :title, :message, :resolved_title, to: :clash
 
   # Opens a collision for each clash that isn't open yet, and resolves the
-  # open ones that are gone. Nothing is resolved while a source's deploy files
-  # can't be read, since its stacks are missing only for now.
+  # open ones that are gone. Nothing on a host is resolved while what its
+  # deploy files declare isn't all known (Desired#settled_on?), since a clash
+  # missing then is missing only from Pedant's reading.
   def self.check!(desired = Deployments::Desired.new, now: Time.current)
     still_open = unresolved.index_by(&:identity)
     found = Deployments::Clashes.new(desired).to_a.index_by { |clash| [ clash.host, clash.kind, clash.value ] }
@@ -34,7 +35,7 @@ class Deployments::Collision < ApplicationRecord
       end
     end
 
-    still_open.except(*found.keys).each_value { |collision| collision.resolve!(now) } if desired.settled?
+    still_open.except(*found.keys).each_value { |collision| collision.resolve!(now) if desired.settled_on?(collision.host) }
   end
 
   def self.open!(clash, now)
@@ -50,11 +51,18 @@ class Deployments::Collision < ApplicationRecord
 
   def clash = Deployments::Clashes::Clash.new(host: host, kind: kind, value: value, claimants: claimants)
 
+  # Alerted only by the check that resolves it, if two overlap.
   def resolve!(now)
     transaction do
-      update!(resolved_at: now)
-      alerts.create!(kind: "collision_resolved", title: resolved_title,
-        message: "It was for #{Uptime.duration_in_words(((now - opened_at) / 60).round * 60)}.")
+      if self.class.unresolved.where(id: id).update_all(resolved_at: now, updated_at: now) == 1
+        alerts.create!(kind: "collision_resolved", title: resolved_title, message: "It was for #{open_for(now)}.")
+      end
     end
   end
+
+  private
+    def open_for(now)
+      minutes = ((now - opened_at) / 60).round
+      minutes.zero? ? "under a minute" : Uptime.duration_in_words(minutes * 60)
+    end
 end

@@ -93,15 +93,37 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
       declared_in: [ "booko-services .doco-cd.misc01.yml", "koti-stacks .doco-cd.misc01.yml" ]) ], desired.duplicates
   end
 
-  test "it's settled once every source with a commit has been read" do
+  test "a host is settled once every source with a commit has been read" do
     source = git_source(misc01_files)
-    assert Deployments::Desired.new.settled?
+    assert Deployments::Desired.new.settled_on?("misc01")
 
     source.update!(commit_sha: "0" * 40)
-    assert_not Deployments::Desired.new.settled?, "its commit is gone from the checkout"
+    assert_not Deployments::Desired.new.settled_on?("misc01"), "its commit is gone from the checkout"
 
     source.update!(synced_at: nil, commit_sha: nil)
-    assert_not Deployments::Desired.new.settled?, "not synced yet"
+    assert_not Deployments::Desired.new.settled_on?("misc01"), "not synced yet"
+  end
+
+  test "a remote source git couldn't read isn't settled, as a path source that isn't a git checkout is" do
+    source = git_source(misc01_files)
+    source.update_columns(url: "git@gitea.example.test:booko/stacks.git", path: nil, commit_sha: nil)
+
+    desired = Deployments::Desired.new
+
+    assert_equal "Git couldn't read its checkout, so its deploy files aren't read", desired.reads.sole.note
+    assert_not desired.settled_on?("misc01")
+  end
+
+  test "a host isn't settled while one of its deploy or compose files has a problem, and another host is" do
+    git_source(misc01_files.merge("misc01/redis-booko/compose.yaml" => "services: [ unclosed\n"))
+    git_source({ ".doco-cd.hetz01.yml" => "name: app\n", "compose.yaml" => compose_file(web: "app:1") }, "shelflife-infra")
+    git_source({ ".doco-cd.grab01.yml" => "name: [ unclosed\n" }, "koti-stacks")
+
+    desired = Deployments::Desired.new
+
+    assert_not desired.settled_on?("misc01")
+    assert_not desired.settled_on?("grab01")
+    assert desired.settled_on?("hetz01")
   end
 
   test "compose_files are read in order, a later one overriding an earlier one, and missing ones are skipped" do
@@ -181,7 +203,8 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
 
     assert_equal({ "jobs" => "app:${SHARED}", "sidecar" => "busybox:1.37", "web" => "app:1.4.0", "worker" => "app:${PRIVATE_TAG}" }, images(app))
     assert_equal({ "jobs" => false, "sidecar" => true, "web" => true, "worker" => false }, app.services.to_h { |service| [ service.name, service.resolved ] })
-    assert_includes app.notes, "app/secrets/app.sops.env is encrypted, so an image variable it sets is shown as written"
+    assert_includes app.notes, "app/secrets/app.sops.env is encrypted: an image that uses a variable from it is shown as written, " \
+      "and a port or name that does isn't checked for collisions"
   end
 
   test "an encrypted file Pedant can't see the keys of leaves every variable it could set as written" do

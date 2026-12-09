@@ -5,7 +5,8 @@ module PedantMcp
     tool_name "recent_alerts"
     description "Alerts Pedant sent, newest first: a monitor going down, a reminder while it stays down, " \
       "its recovery, two stacks on a host claiming the same name, container name, port, volume or network " \
-      "(collision, with what claims it) " \
+      "(collision: its claimants are each deploy file declaring a name, or each \"<source> <dir> (<service>)\" " \
+      "claiming the rest) " \
       "and its fix, or a test. Each lists every delivery attempt per channel (ntfy, email) and whether it " \
       "was sent or failed. channels says whether each channel is enabled and how its last delivery went. " \
       "Unknown is never alerted."

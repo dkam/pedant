@@ -25,6 +25,7 @@ class Deployments::ComposeTest < ActiveSupport::TestCase
           image: app:1
           container_name: app-web
           ports: [ "8080:80", "127.0.0.1:9090:90", "53:53/udp", "3000", "127.0.0.1::4000" ]
+          volumes: [ "data:/data", "cache:/cache", "shared:/backups" ]
         worker:
           image: app:1
           ports:
@@ -32,6 +33,7 @@ class Deployments::ComposeTest < ActiveSupport::TestCase
               published: "8081"
               host_ip: 10.0.0.1
             - target: 82
+          networks: [ default, internal ]
       volumes:
         data:
           name: app-data
@@ -83,6 +85,80 @@ class Deployments::ComposeTest < ActiveSupport::TestCase
     }, paths: %w[ compose.yaml compose.prod.yaml ])
 
     assert_equal [ [ "container_name", "app-prod", "web" ], [ "port", "8080/tcp", "web" ], [ "port", "8443/tcp", "web" ] ], claims(compose)
+  end
+
+  test "a volume or network no service it starts uses isn't claimed, as compose doesn't create it" do
+    compose = compose("compose.yaml" => <<~YAML)
+      services:
+        web:
+          image: app:1
+          volumes:
+            - ./config:/config
+            - /srv/media:/media
+            - type: volume
+              source: data
+              target: /data
+            - type: bind
+              source: logs
+              target: /logs
+          networks:
+            front: { aliases: [ web ] }
+        host:
+          image: app:1
+          network_mode: host
+        debug:
+          image: app:1
+          profiles: [ debug ]
+          volumes: [ "scratch:/scratch" ]
+          networks: [ debugging ]
+      volumes:
+        data: { name: app-data }
+        logs: { name: app-logs }
+        scratch: { name: app-scratch }
+        spare: { name: app-spare }
+      networks:
+        default: { name: app-default }
+        front: { name: app-front }
+        debugging: { name: app-debug }
+    YAML
+
+    assert_equal [ [ "volume", "app-data", nil ], [ "network", "app-front", nil ] ], claims(compose)
+  end
+
+  test "a service that names no networks joins the default one" do
+    compose = compose("compose.yaml" => "services:\n  web:\n    image: app:1\nnetworks:\n  default:\n    name: caddy\n")
+
+    assert_equal [ [ "network", "caddy", nil ] ], claims(compose)
+  end
+
+  test "an override file's !override replaces the earlier ports, and !reset removes a setting" do
+    compose = compose({
+      "compose.yaml" => <<~YAML,
+        services:
+          web:
+            image: app:1
+            container_name: app
+            ports: [ "8080:80" ]
+            volumes: [ "data:/data" ]
+          worker:
+            image: app:1
+            ports: [ "9000:9000" ]
+        volumes:
+          data: { name: app-data }
+      YAML
+      "compose.prod.yaml" => <<~YAML
+        services:
+          web:
+            container_name: !reset null
+            ports: !override [ "8081:80" ]
+          worker:
+            ports: !reset []
+        volumes:
+          data: !reset
+      YAML
+    }, paths: %w[ compose.yaml compose.prod.yaml ])
+
+    assert_equal [ [ "port", "8081/tcp", "web" ] ], claims(compose)
   end
 
   test "a variable is filled in from what the stack's variables say, and the variables are read only once one is used" do

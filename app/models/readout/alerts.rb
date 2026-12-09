@@ -56,7 +56,7 @@ class Readout::Alerts
         created_at: Readout.iso(alert.created_at),
         monitor: (alert.monitor && { id: alert.monitor.id, key: alert.monitor.key, name: alert.monitor.name }),
         collision: (alert.collision && { host: alert.collision.host, kind: alert.collision.kind, value: alert.collision.value,
-                                         declared_in: alert.collision.claimants }),
+                                         claimants: alert.collision.claimants }),
         deliveries: alert.deliveries.sort_by { |delivery| [ delivery.attempted_at, delivery.id ] }.map { |delivery| delivery(delivery) }
       }
     end

@@ -6,8 +6,8 @@ class Deployments::ClashesTest < ActiveSupport::TestCase
     { ".doco-cd.#{host}.yml" => "name: #{name}\nworking_dir: #{host}/#{name}\n", "#{host}/#{name}/compose.yaml" => compose }
   end
 
-  def service(ports: nil, container_name: nil, image: "app:1")
-    { "image" => image, "ports" => ports, "container_name" => container_name }.compact
+  def service(ports: nil, container_name: nil, volumes: nil, networks: nil, image: "app:1")
+    { "image" => image, "ports" => ports, "container_name" => container_name, "volumes" => volumes, "networks" => networks }.compact
   end
 
   def compose(services = {}, volumes: nil, networks: nil)
@@ -54,6 +54,28 @@ class Deployments::ClashesTest < ActiveSupport::TestCase
     assert_empty clashes
   end
 
+  # Docker binds them apart: 8080:80 binds both.
+  test "a port on every IPv4 address doesn't clash with it on every IPv6 one, and both clash with it on every address" do
+    git_source(stack_files("caddy", compose({ "caddy" => service(ports: [ "0.0.0.0:80:80", "[::]:80:80", "[::1]:443:443" ]) })))
+    git_source(stack_files("local", compose({ "web" => service(ports: [ "127.0.0.1:443:443" ]) })), "shelflife-infra")
+    assert_empty clashes
+
+    git_source(stack_files("other", compose({ "web" => service(ports: [ "80:80" ]) })), "koti-stacks")
+    assert_equal [ "80/tcp", 3 ], clashes.sole.then { |clash| [ clash.value, clash.claimants.size ] }
+  end
+
+  test "clashes on one port at different addresses are told apart by the address" do
+    git_source(stack_files("app", compose({
+      "a" => service(ports: [ "127.0.0.1:8080:80" ]), "b" => service(ports: [ "127.0.0.1:8080:80" ]),
+      "c" => service(ports: [ "10.0.0.1:8080:80" ]), "d" => service(ports: [ "10.0.0.1:8080:80" ]),
+      "e" => service(ports: [ "0.0.0.0:9000:80" ]), "f" => service(ports: [ "127.0.0.1:9000:80" ]),
+      "g" => service(ports: [ "[::]:9000:80" ]), "h" => service(ports: [ "[::1]:9000:80" ])
+    })))
+
+    assert_equal [ "0.0.0.0:9000/tcp", "10.0.0.1:8080/tcp", "127.0.0.1:8080/tcp", "[::]:9000/tcp" ], clashes.map(&:value).sort
+    assert_equal "hetz01: port 127.0.0.1:8080/tcp is published twice", clashes.find { |clash| clash.value.start_with?("127") }.title
+  end
+
   test "overlapping port ranges clash, named by the ports they span" do
     git_source(stack_files("a", compose({ "a" => service(ports: [ "5000-5010:5000-5010" ]) })))
     git_source(stack_files("b", compose({ "b" => service(ports: [ "5008:80" ]) })), "shelflife-infra")
@@ -69,9 +91,11 @@ class Deployments::ClashesTest < ActiveSupport::TestCase
   end
 
   test "a volume two stacks name and create clashes, and one marked external doesn't" do
-    git_source(stack_files("a", compose({ "db" => service }, volumes: { "data" => { "name" => "shared" } })))
-    git_source(stack_files("b", compose({ "db" => service }, volumes: { "pgdata" => { "name" => "shared" } })), "shelflife-infra")
-    git_source(stack_files("c", compose({ "backup" => service }, volumes: { "data" => { "name" => "shared", "external" => true } })), "koti-stacks")
+    git_source(stack_files("a", compose({ "db" => service(volumes: [ "data:/data" ]) }, volumes: { "data" => { "name" => "shared" } })))
+    git_source(stack_files("b", compose({ "db" => service(volumes: [ "pgdata:/data" ]) }, volumes: { "pgdata" => { "name" => "shared" } })),
+      "shelflife-infra")
+    git_source(stack_files("c", compose({ "backup" => service(volumes: [ "data:/data" ]) },
+      volumes: { "data" => { "name" => "shared", "external" => true } })), "koti-stacks")
 
     clash = clashes.sole
 
@@ -87,12 +111,13 @@ class Deployments::ClashesTest < ActiveSupport::TestCase
       "shelflife-infra")
     assert_empty clashes
 
-    git_source(stack_files("other", compose({ "web" => service }, networks: { "proxy" => { "name" => "caddy" } })), "koti-stacks")
+    git_source(stack_files("other", compose({ "web" => service(networks: [ "proxy" ]) }, networks: { "proxy" => { "name" => "caddy" } })),
+      "koti-stacks")
     assert_equal [ "network", "caddy", 2 ], clashes.sole.then { |clash| [ clash.kind, clash.value, clash.claimants.size ] }
   end
 
   test "a stack declared twice is one clash of its name, not of everything it claims" do
-    files = stack_files("shelflife", compose({ "web" => service(container_name: "shelflife", ports: [ "3000:3000" ]) },
+    files = stack_files("shelflife", compose({ "web" => service(container_name: "shelflife", ports: [ "3000:3000" ], volumes: [ "data:/data" ]) },
       volumes: { "data" => { "name" => "shelflife-data" } }))
     git_source(files)
     git_source(files, "shelflife-infra")

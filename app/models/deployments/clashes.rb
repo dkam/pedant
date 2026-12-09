@@ -73,7 +73,8 @@ class Deployments::Clashes
 
     # Ports that can't all be bound, gathered into groups: 0.0.0.0:8080 and
     # 127.0.0.1:8080 clash, 127.0.0.1:8080 and 10.0.0.1:8080 don't. A group is
-    # named by the ports it spans.
+    # named by the ports it spans, on the widest address in it, so two groups
+    # never share a name: 8080/tcp, 0.0.0.0:8080/tcp or 127.0.0.1:8080/tcp.
     def overlapping(host, claims)
       groups = []
       claims.each do |entry|
@@ -82,9 +83,16 @@ class Deployments::Clashes
       end
       groups.select(&:many?).map do |group|
         bindings = group.map { |_stack, claim| claim.value }
-        span = Deployments::Compose::Binding.new(protocol: bindings.first.protocol, ip: nil, from: bindings.map(&:from).min, to: bindings.map(&:to).max)
-        Clash.new(host: host, kind: "port", value: span.to_s, claimants: group.map { |stack, claim| claimant(stack, claim) })
+        span = Deployments::Compose::Binding.new(protocol: bindings.first.protocol, ip: widest(bindings),
+          from: bindings.map(&:from).min, to: bindings.map(&:to).max)
+        Clash.new(host: host, kind: "port", value: published(span), claimants: group.map { |stack, claim| claimant(stack, claim) })
       end
+    end
+
+    # Every address, then every IPv4 or IPv6 one, then one address: a group
+    # that isn't on one address is joined by one of the first three.
+    def widest(bindings)
+      bindings.map(&:ip).min_by { |ip| [ nil, "0.0.0.0", "::" ].index(ip) || 3 }
     end
 
     # "shelflife-infra hetz01/shelflife (web)", and for a port, which one:
