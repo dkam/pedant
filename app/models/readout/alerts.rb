@@ -17,7 +17,7 @@ class Readout::Alerts
   # Newest first.
   def alerts
     @alerts ||= begin
-      scope = Alert.includes(:monitor, deliveries: :channel).order(created_at: :desc, id: :desc).limit(@limit)
+      scope = Alert.includes(:monitor, :collision, deliveries: :channel).order(created_at: :desc, id: :desc).limit(@limit)
       scope = scope.where(monitor: @monitor) if @monitor
       scope = scope.where(kind: @kind) if @kind
       scope = scope.where(created_at: @since..) if @since
@@ -55,6 +55,8 @@ class Readout::Alerts
         message: alert.message,
         created_at: Readout.iso(alert.created_at),
         monitor: (alert.monitor && { id: alert.monitor.id, key: alert.monitor.key, name: alert.monitor.name }),
+        collision: (alert.collision && { host: alert.collision.host, kind: alert.collision.kind, value: alert.collision.value,
+                                         declared_in: alert.collision.claimants }),
         deliveries: alert.deliveries.sort_by { |delivery| [ delivery.attempted_at, delivery.id ] }.map { |delivery| delivery(delivery) }
       }
     end

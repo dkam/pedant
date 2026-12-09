@@ -94,6 +94,17 @@ class AlertsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-alert] [data-delivery=failed]", /ntfy/
   end
 
+  test "a collision's alert links to the deployments page" do
+    sign_in_with_password
+    collision = Deployments::Collision.create!(host: "hetz01", kind: "name", value: "shelflife", opened_at: Time.current,
+      claimants: [ "a .doco-cd.hetz01.yml", "b .doco-cd.hetz01.yml" ])
+    collision.alerts.create!(kind: "collision", title: collision.title, message: collision.message)
+
+    get alerts_url
+
+    assert_select "[data-alert] a[href='#{deployments_path}']", "hetz01: shelflife is declared twice"
+  end
+
   test "a failing channel shows on the dashboard" do
     sign_in_with_password
     channel = ntfy_channel!

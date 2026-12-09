@@ -12,6 +12,10 @@ development: &uptime
   sync_monitor_sources:
     class: Uptime::SyncSourcesJob
     schedule: every minute
+  # What two stacks on a host both claim is alerted (ADR 0044).
+  check_deployment_collisions:
+    class: Deployments::CheckCollisionsJob
+    schedule: every minute
   prune_checks:
     command: "Uptime::Check.prune"
     schedule: every day at 3:41am

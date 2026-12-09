@@ -6,7 +6,8 @@
 #
 # Read as doco-cd reads it (wiki/docs/Deploy-Settings.md): one stack per YAML
 # document, from the top of the repo (DEPLOY_CONFIG_BASE_DIR left at /), with
-# its working_dir, compose_files, env_files, environment and profiles.
+# its working_dir, compose_files, env_files, environment and profiles. Its
+# compose files are read as compose reads them, by Deployments::Compose.
 #
 # A problem in a file is reported and the rest is still read, as monitors.yml
 # is: one source's mistake hides none of another's stacks.
@@ -19,13 +20,18 @@ class Deployments::Desired
 
   Host = Data.define(:name, :stacks)
   # working_dir and compose_files are paths from the top of the source's repo.
-  Stack = Data.define(:host, :name, :source, :file, :working_dir, :compose_files, :services, :notes)
-  # image is nil for a service that's built rather than pulled. resolved is
-  # false if a variable in it couldn't be filled in, so it's as written.
-  Service = Data.define(:name, :image, :resolved)
+  # services are Compose::Services, and claims what the stack takes on its
+  # host that no other stack can also have (Compose::Claims).
+  Stack = Data.define(:host, :name, :source, :file, :working_dir, :compose_files, :services, :notes, :claims)
   # Which commit was read from each source, or why nothing was.
-  Read = Data.define(:source, :commit_sha, :note)
-
+  Read = Data.define(:source, :commit_sha, :note) do
+    # Whether its deploy files were read, or it has none to read: false if it
+    # hasn't synced yet, or its commit is gone from the checkout.
+    def settled? = note.nil? || (commit_sha.nil? && source.synced_at.present?)
+  end
+  # A stack name declared more than once for a host (ADR 0044). declared_in
+  # has each "<source> <file>" that declares it, once per declaration.
+  Duplicate = Data.define(:host, :name, :declared_in)
   def initialize(sources = Source.order(:name))
     @sources = sources
   end
@@ -45,6 +51,15 @@ class Deployments::Desired
     read
     @problems
   end
+
+  # The duplicates among those problems, as Duplicates.
+  def duplicates
+    read
+    @duplicates
+  end
+
+  # Whether every source's deploy files were read (Read#settled?).
+  def settled? = reads.all?(&:settled?)
 
   private
     def read
@@ -111,7 +126,8 @@ class Deployments::Desired
       working_dir = in_repo(settings.fetch("working_dir", ".").to_s)
       return refuse.("#{name}: working_dir #{settings["working_dir"]} is outside the repo") unless working_dir
 
-      stack = Stack.new(host: host, name: name, source: source, file: file, working_dir: working_dir, compose_files: [], services: [], notes: [])
+      stack = Stack.new(host: host, name: name, source: source, file: file, working_dir: working_dir, compose_files: [], services: [], notes: [],
+        claims: [])
       if settings["repository_url"].present?
         stack.with(notes: [ "Deploys from #{settings["repository_url"]}, which Pedant doesn't read" ])
       elsif enabled?(settings["auto_discovery"])
@@ -125,43 +141,20 @@ class Deployments::Desired
     end
 
     def with_services(stack, settings, commit, files, problems)
-      notes = []
-      compose_files = Array(settings["compose_files"] || COMPOSE_FILES).filter_map { |compose| in_repo(stack.working_dir, compose.to_s) }.select { |path| files.include?(path) }
-      problems << "no compose file in #{stack.working_dir}/" if compose_files.empty?
+      paths = Array(settings["compose_files"] || COMPOSE_FILES).filter_map { |compose| in_repo(stack.working_dir, compose.to_s) }.select { |path| files.include?(path) }
+      problems << "no compose file in #{stack.working_dir}/" if paths.empty?
 
-      services = services_in(stack.source.checkout, commit, compose_files, notes, problems)
-      profiles = Array(settings["profiles"]).map(&:to_s)
-      services = services.reject { |_name, service| (wanted = Array(service["profiles"]).map(&:to_s)).any? && (wanted & profiles).none? }
-
-      variables = variables_for(stack, settings, commit, files, notes, problems) if services.any? { |_name, service| service["image"].to_s.include?("$") }
-      services = services.sort.map do |name, service|
-        image, resolved = service["image"]&.to_s, true
-        image, resolved = variables.fill(image) if image && variables
-        Service.new(name: name, image: image, resolved: resolved)
-      end
-
-      stack.with(compose_files: compose_files, services: services, notes: notes)
+      env_notes, env_problems = [], []
+      compose = Deployments::Compose.new(stack.source.checkout, commit, paths, profiles: Array(settings["profiles"]),
+        variables: -> { variables_for(stack, settings, commit, files, env_notes, env_problems) })
+      services, claims = compose.services, compose.claims
+      problems.concat compose.problems + env_problems
+      stack.with(compose_files: paths, services: services, claims: claims, notes: compose.notes + env_notes)
     end
 
-    # Each service's settings, later compose files overriding earlier ones.
-    def services_in(checkout, commit, compose_files, notes, problems)
-      compose_files.each_with_object({}) do |path, services|
-        compose = YAML.safe_load(checkout.read(commit, path).to_s, aliases: true, filename: path)
-        next problems << "#{path} isn't a compose file" unless compose.is_a?(Hash)
-
-        notes << "#{path} includes other files, which Pedant doesn't read" if compose.key?("include")
-        (compose["services"].is_a?(Hash) ? compose["services"] : {}).each do |name, service|
-          next unless service.is_a?(Hash)
-
-          notes << "#{name} extends another service, which Pedant doesn't follow" if service.key?("extends")
-          services[name.to_s] = services.fetch(name.to_s, {}).merge(service.slice("image", "build", "profiles"))
-        end
-      rescue Psych::Exception => error
-        problems << error.message
-      end
-    end
-
-    # Only read when an image has a variable in it.
+    # Where compose's variables come from, as doco-cd passes them: its
+    # env_files in order, then its environment. Only read once a value in a
+    # compose file has a variable in it.
     def variables_for(stack, settings, commit, files, notes, problems)
       variables = Deployments::Variables.new
       explicit = settings.key?("env_files")
@@ -183,8 +176,10 @@ class Deployments::Desired
 
     def mark_duplicates(stacks)
       repeated = stacks.group_by { |stack| [ stack.host, stack.name ] }.select { |_key, group| group.many? }
-      repeated.each do |(host, name), group|
-        @problems << "#{host}: #{name} is declared more than once: #{group.map { |stack| "#{stack.source.name} #{stack.file}" }.join(", ")}"
+      @duplicates = repeated.map do |(host, name), group|
+        declared_in = group.map { |stack| "#{stack.source.name} #{stack.file}" }
+        @problems << "#{host}: #{name} is declared more than once: #{declared_in.join(", ")}"
+        Duplicate.new(host: host, name: name, declared_in: declared_in)
       end
       stacks.map { |stack| repeated.key?([ stack.host, stack.name ]) ? stack.with(notes: stack.notes + [ "Declared more than once for #{stack.host}" ]) : stack }
     end

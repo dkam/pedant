@@ -89,6 +89,19 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
 
     assert_equal 2, desired.hosts.sole.stacks.count { |stack| stack.name == "redis-booko" }
     assert_includes desired.problems, "misc01: redis-booko is declared more than once: booko-services .doco-cd.misc01.yml, koti-stacks .doco-cd.misc01.yml"
+    assert_equal [ Deployments::Desired::Duplicate.new(host: "misc01", name: "redis-booko",
+      declared_in: [ "booko-services .doco-cd.misc01.yml", "koti-stacks .doco-cd.misc01.yml" ]) ], desired.duplicates
+  end
+
+  test "it's settled once every source with a commit has been read" do
+    source = git_source(misc01_files)
+    assert Deployments::Desired.new.settled?
+
+    source.update!(commit_sha: "0" * 40)
+    assert_not Deployments::Desired.new.settled?, "its commit is gone from the checkout"
+
+    source.update!(synced_at: nil, commit_sha: nil)
+    assert_not Deployments::Desired.new.settled?, "not synced yet"
   end
 
   test "compose_files are read in order, a later one overriding an earlier one, and missing ones are skipped" do
@@ -301,5 +314,17 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
 
     assert_empty desired.hosts
     assert_equal "Synced at 0000000, which is no longer in the checkout. The next sync reads it again", desired.reads.sole.note
+  end
+
+  test "a variable in a stack's claims is filled in from its plaintext env files, and one that can't be is left out" do
+    git_source(
+      ".doco-cd.hetz01.yml" => "name: app\nenv_files: [ .env ]\n",
+      ".env" => "PORT=8080\n",
+      "compose.yaml" => "services:\n  web:\n    image: app:1\n    container_name: ${NAME}\n    ports: [ \"${PORT}:80\", \"${OTHER}:81\" ]\n"
+    )
+
+    claims = stack(Deployments::Desired.new, "app").claims
+
+    assert_equal [ [ "port", "8080/tcp", "web" ] ], claims.map { |claim| [ claim.kind, claim.value.to_s, claim.service ] }
   end
 end

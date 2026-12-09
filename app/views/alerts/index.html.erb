@@ -82,7 +82,13 @@
       <li data-alert class="px-4 py-3">
         <div class="flex items-baseline justify-between gap-3">
           <span class="font-medium">
-            <%= alert.monitor ? link_to(alert.title, monitor_path(alert.monitor), class: "hover:underline") : alert.title %>
+            <% if alert.monitor %>
+              <%= link_to alert.title, monitor_path(alert.monitor), class: "hover:underline" %>
+            <% elsif alert.collision %>
+              <%= link_to alert.title, deployments_path, class: "hover:underline" %>
+            <% else %>
+              <%= alert.title %>
+            <% end %>
           </span>
           <span class="whitespace-nowrap text-xs text-faint"><%= time_ago_in_words(alert.created_at) %> ago</span>
         </div>

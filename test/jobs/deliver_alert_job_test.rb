@@ -34,6 +34,32 @@ class DeliverAlertJobTest < ActiveJob::TestCase
     assert_requested request
   end
 
+  test "a collision is sent at high priority, with a link to the deployments page" do
+    channel = ntfy_channel!
+    collision = Deployments::Collision.create!(host: "hetz01", kind: "name", value: "shelflife", opened_at: Time.current,
+      claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ])
+    alert = collision.alerts.create!(kind: "collision", title: collision.title, message: collision.message)
+    request = stub_request(:post, AlertChannels::NTFY_URL).with(
+      headers: { "Title" => "hetz01: shelflife is declared twice", "Priority" => "high", "Tags" => "warning",
+                 "Click" => "http://pedant.test/deployments" })
+
+    DeliverAlertJob.perform_now(alert, channel)
+
+    assert_requested request
+  end
+
+  test "a collision's fix is sent at default priority" do
+    channel = ntfy_channel!
+    collision = Deployments::Collision.create!(host: "hetz01", kind: "name", value: "shelflife", opened_at: 1.hour.ago,
+      claimants: [ "a .doco-cd.hetz01.yml", "b .doco-cd.hetz01.yml" ])
+    collision.resolve!(Time.current)
+    request = stub_request(:post, AlertChannels::NTFY_URL).with(headers: { "Priority" => "default", "Tags" => "green_circle" })
+
+    DeliverAlertJob.perform_now(collision.alerts.sole, channel)
+
+    assert_requested request
+  end
+
   test "an ntfy failure is recorded and retried" do
     channel = ntfy_channel!
     stub_request(:post, AlertChannels::NTFY_URL).to_return(status: 500, body: "boom")

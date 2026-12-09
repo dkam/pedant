@@ -1,11 +1,13 @@
 # Something Pedant told someone (ADR 0013): a monitor went down, is still
-# down, or recovered; or a test from the alerts page. Once committed, it's
+# down, or recovered; two stacks on a host claim the same thing, or no longer
+# do (ADR 0044); or a test from the alerts page. Once committed, it's
 # queued for every enabled channel. A test is sent straight away instead,
 # through the one channel being tested.
 class Alert < ApplicationRecord
-  KINDS = %w[ down reminder recovered test ].freeze
+  KINDS = %w[ down reminder recovered collision collision_resolved test ].freeze
 
   belongs_to :monitor, class_name: "Uptime::Monitor", optional: true
+  belongs_to :collision, class_name: "Deployments::Collision", optional: true
   has_many :deliveries, class_name: "AlertDelivery", dependent: :delete_all
 
   validates :kind, inclusion: { in: KINDS }
