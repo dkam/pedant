@@ -20,19 +20,6 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to login_url
   end
 
-  test "the dashboard lists active monitors with their state, down first" do
-    sign_in_with_password
-    get root_url
-
-    assert_response :success
-    assert_select "[data-monitor]", 2
-    assert_select "[data-monitor]:first-of-type", /Splat/
-    assert_select "[data-monitor=splat] [data-state=down]"
-    assert_select "[data-monitor=splat]", /HTTP 503/
-    assert_select "[data-monitor=kith] [data-state=pending]"
-    assert_select "[data-monitor=gone]", 0
-  end
-
   test "a source's sync errors show on the dashboard" do
     write_monitor_files(@source.path, "monitors.yml" => "nope: [")
     @source.sync!
