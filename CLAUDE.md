@@ -82,6 +82,9 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   sees: never a monitor's key, name, URL or message. When Pedant recorded its
   own outage as downs, `pedant:offline[FROM,TO]` sets that history right
   (ADR 0041).
+- **Front page** (ADR 0045): what needs attention, worst first, then every
+  stack by host and name. A stack is a folder in a source: its `monitors.yml`
+  and its `.doco-cd.<host>.yml` entry meet there (`Readout::Stacks`).
 - **Fleet inventory over SSH: optional, undecided.** If built, it uses
   `docker ps` and field-selected `docker inspect`. **Never run a bare
   `docker inspect` or read `.Config.Env`, because it returns secrets in

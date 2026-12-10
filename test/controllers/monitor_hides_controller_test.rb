@@ -80,7 +80,7 @@ class MonitorHidesControllerTest < ActionDispatch::IntegrationTest
 
     get root_url
 
-    assert_equal %w[ kith backup splat tuber ], css_select("[data-monitor]").map { |row| row["data-monitor"] }
+    assert_equal %w[ kith backup splat ], css_select("[data-attention] [data-monitor]").map { |row| row["data-monitor"] }
     assert_select "[data-monitor=splat] [data-state=hidden]"
     assert_select "[data-monitor=splat] .text-bad", 0
     assert_select "h1 + p", /2 down · 1 hidden · 1 up/

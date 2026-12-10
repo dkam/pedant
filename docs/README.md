@@ -210,3 +210,7 @@ without Gitea access. The issue remains the place for discussion.
   minute, which says `ok` only while checks are made, Pedant can tell up from
   down, and its sources are current. Splat opens an issue when one is missed
   or says `error`.
+- [`decisions/0045-front-page-by-stack.md`](decisions/0045-front-page-by-stack.md)
+  makes the front page what needs attention, worst first, then every stack by
+  host. A stack is a folder in a source, and stacks stay put when their state
+  changes.
