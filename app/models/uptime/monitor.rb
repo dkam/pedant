@@ -21,8 +21,13 @@ class Uptime::Monitor < ApplicationRecord
   belongs_to :source
   has_many :checks, dependent: :delete_all
   has_many :state_changes, dependent: :delete_all
+  # What a push monitor with reports: last said its host runs (ADR 0046).
+  has_one :host_report, dependent: :delete
 
   scope :active, -> { where(retired_at: nil) }
+  # Push monitors that report what a host runs. options is JSON, in which a
+  # monitor without reports: has no such key.
+  scope :reporters, -> { active.where(kind: "push").where("json_extract(options, '$.reports') IS NOT NULL") }
   # Down first, then unknown, warn and pending, then up; alphabetical within each.
   scope :by_urgency, -> { in_order_of(:state, %w[ down unknown warn pending up ]).order(:name) }
 

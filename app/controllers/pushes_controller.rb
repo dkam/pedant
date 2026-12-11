@@ -4,6 +4,9 @@
 # start of a run). See Uptime::Monitor::Push. The dashboards refresh on the
 # scheduler's next tick (Uptime::ScheduleChecksJob).
 #
+# A monitor whose reports: names a host takes that host's containers too, as
+# JSON in the body (ADR 0046, HostReport).
+#
 # The token is the credential. It arrives through PushTokenFilter, so it's
 # never in the logged path; the monitor is found by the token's SHA-256
 # digest, which is all monitors.yml holds. No session or CSRF: the callers are
@@ -31,10 +34,16 @@ class PushesController < ActionController::API
     else
       # As in Kuma: no status is up, and anything but up is down.
       status = params.fetch(:status, "up") == "up" ? "up" : "down"
-      monitor.record_push monitor.push_result(status: status, value: params[:value], message: params[:msg].presence&.truncate(255), latency_ms: ping)
+      message = params[:msg].presence&.truncate(255)
+      message = HostReport.receive!(monitor, params[:report]).summary if monitor.reports && status == "up"
+      monitor.record_push monitor.push_result(status: status, value: params[:value], message: message, latency_ms: ping)
     end
 
     render json: { ok: true }
+  rescue HostReport::Invalid => error
+    # The reporter is there, and what it says is no use: down, saying why.
+    monitor.record_push monitor.push_result(status: "down", message: error.message)
+    render json: { ok: false, msg: error.message }, status: :unprocessable_content
   end
 
   private

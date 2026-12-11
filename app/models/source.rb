@@ -26,7 +26,7 @@ class Source < ApplicationRecord
     "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify remind_every ],
     "tcp" => %w[ name interval timeout retries remind_every ],
     "tls" => %w[ name interval timeout retries remind_every warn_within down_within ],
-    "push" => %w[ name interval schedule timezone grace max_runtime value from remind_every ]
+    "push" => %w[ name interval schedule timezone grace max_runtime value from reports remind_every ]
   }.freeze
   DEFAULTS = {
     "http" => { "interval" => 60, "timeout" => 10, "retries" => 1, "expect_status" => "200-299", "tls_verify" => true, "remind_every" => 86_400 },
@@ -48,6 +48,9 @@ class Source < ApplicationRecord
   # 30s, 5m, 3h, 1d, or plain seconds.
   DURATION = /\A(\d+)\s*(s|m|h|d)\z/
   DURATION_UNITS = { "s" => 1, "m" => 60, "h" => 3600, "d" => 86_400 }.freeze
+
+  # A host as .doco-cd.<host>.yml names it, for a push monitor's reports:.
+  REPORTED_HOST = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
 
   # A status page (ADR 0040): its title, its own host, and its lines.
   PAGE_FIELDS = %w[ title host lines ].freeze
@@ -191,6 +194,7 @@ class Source < ApplicationRecord
       entries = {}
       pages = {}
       tokens = {}
+      reporters = {}
       unreadable = { all: false, files: [], page_files: [], keys: [] }
 
       if (problem = unreadable_checkout)
@@ -215,7 +219,7 @@ class Source < ApplicationRecord
         found&.each do |key, entry|
           key = key.to_s
           definition, problems = definition_for(key, entry)
-          problems += token_problems(definition, tokens) if problems.none? && definition[:kind] == "push"
+          problems += token_problems(definition, tokens) + reporter_problems(definition, reporters) if problems.none? && definition[:kind] == "push"
 
           if entries.key?(key)
             errors_found << "#{file}: #{key} is already defined in #{entries[key].last}"
@@ -224,7 +228,10 @@ class Source < ApplicationRecord
             unreadable[:keys] << key
           else
             entries[key] = [ definition, file ]
-            tokens[definition[:target]] = key if definition[:kind] == "push"
+            if definition[:kind] == "push"
+              tokens[definition[:target]] = key
+              reporters[definition[:options]["reports"]] = key if definition[:options].key?("reports")
+            end
           end
         end
       end
@@ -400,7 +407,7 @@ class Source < ApplicationRecord
         kind: kind, target: target,
         interval: settings["interval"],
         timeout: settings.fetch("timeout", 0), retries: settings.fetch("retries", 0), grace: settings.fetch("grace", 0),
-        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "remind_every", "warn_within", "down_within")
+        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "reports", "remind_every", "warn_within", "down_within")
       }
       [ definition, problems ]
     end
@@ -483,6 +490,9 @@ class Source < ApplicationRecord
       problems.concat whole_numbers(settings, %w[ max_runtime ]) if settings.key?("max_runtime")
       problems.concat value_problems(settings["value"]) if settings.key?("value")
       problems.concat from_problems(settings["from"]) if settings.key?("from")
+      if settings.key?("reports") && !(settings["reports"].is_a?(String) && settings["reports"].match?(REPORTED_HOST))
+        problems << "reports must be the host whose containers it reports, such as misc01"
+      end
       problems
     end
 
@@ -556,6 +566,21 @@ class Source < ApplicationRecord
         [ "uses the same push token as #{other}" ]
       elsif (other = Uptime::Monitor.active.where(kind: "push", target: definition[:target]).where.not(source_id: id).includes(:source).first)
         [ "uses the same push token as #{other.key} in #{other.source.name}" ]
+      else
+        []
+      end
+    end
+
+    # A host's containers are reported by one monitor, in this repo or any
+    # other source (ADR 0046): two would take turns replacing each other's.
+    def reporter_problems(definition, reporters)
+      host = definition[:options]["reports"]
+      if host.nil?
+        []
+      elsif (other = reporters[host])
+        [ "reports #{host}, as #{other} already does" ]
+      elsif (other = Uptime::Monitor.reporters.where.not(source_id: id).includes(:source).find { |monitor| monitor.reports == host })
+        [ "reports #{host}, as #{other.key} in #{other.source.name} already does" ]
       else
         []
       end

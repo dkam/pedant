@@ -48,7 +48,7 @@ Rails.application.routes.draw do
     post :sync, on: :member
   end
 
-  # What git says each host should run, and later what runs (dkam/pedant#16).
+  # What git says each host should run, and what it runs (dkam/pedant#16).
   resources :deployments, only: :index
 
   # Alerts (ADR 0013): channel settings, a test per channel, and the log.

@@ -54,4 +54,63 @@ class DeploymentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-source-name=koti-stacks]", /Not a git checkout/
     assert_select "main", /No source declares a deployment yet/
   end
+
+  test "what runs is beside what git says, and where they differ Pedant is pedantic" do
+    sign_in_with_password
+    git_source(
+      ".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n",
+      "app/compose.yaml" => compose_file(web: "ghcr.io/dkam/app:v1.12.3", redis: REDIS, worker: "ghcr.io/dkam/app:v1.12.3")
+    )
+    host_reports "misc01", [
+      container("app", "web", "ghcr.io/dkam/app:v1.12.2"), container("app", "redis", REDIS),
+      container("app", "worker", "ghcr.io/dkam/app:v1.12.3", state: "exited", status: "Exited (1) 3 minutes ago"),
+      container("matomo", "web", "matomo:5.3.2-apache")
+    ]
+
+    get deployments_url
+
+    assert_select "[data-host=misc01] [data-stack=app]" do
+      assert_select "code[title=?]", "5bd73e6aaaa", text: "5bd73e6"
+      assert_select "[data-service=web][data-status=differs] p", "Well, actually, misc01 is running app v1.12.2, and git says app v1.12.3."
+      assert_select "[data-service=redis][data-status=running]", /running for 2 days/
+      assert_select "[data-service=worker][data-status=stopped]", /stopped: Exited \(1\) 3 minutes ago/
+    end
+    assert_select "[data-host=misc01]", /reported less than a minute ago/
+    assert_select "[data-host=misc01] [data-undeclared]", /1 container that no deploy file declares/
+    assert_select "[data-undeclared] [data-project=matomo] [data-container=matomo-web-1]", /matomo:5.3.2-apache/
+  end
+
+  test "another build of the same tag differs, and the page says it's the build" do
+    sign_in_with_password
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(redis: REDIS))
+    host_reports "misc01", [ container("app", "redis", "redis:7.4.10-alpine", digests: [ "redis@sha256:0000" ]) ]
+
+    get deployments_url
+
+    assert_select "[data-service=redis][data-status=differs] p", "Well, actually, misc01 is running a different build of redis 7.4.10-alpine from the one git says."
+  end
+
+  test "a host that has gone quiet is unknown, and says since when" do
+    sign_in_with_password
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(web: "app:v2"))
+    host_reports "misc01", [ container("app", "web", "app:v1"), container("matomo", "web", "matomo") ], at: 3.hours.ago
+
+    get deployments_url
+
+    assert_select "[data-host=misc01] [data-unknown]", /unknown: it last reported about 3 hours ago/
+    assert_select "[data-service=web][data-status=unknown]"
+    assert_select "[data-undeclared]", count: 0
+    assert_select "main", text: /Well, actually/, count: 0
+  end
+
+  test "a host that reports and has no deploy file shows what it runs" do
+    sign_in_with_password
+    host_reports "grab01", [ container(nil, nil, "sha256:aaaa", name: "adhoc", digests: [ "ghcr.io/dkam/adhoc@sha256:bbbb" ], deployment: nil) ]
+
+    get deployments_url
+
+    assert_select "[data-host=grab01]", /No source has a deploy file for it/
+    assert_select "[data-host=grab01] [data-container=adhoc] code", "ghcr.io/dkam/adhoc@sha256:bbbb…"
+    assert_select "main", text: /No source declares a deployment yet/, count: 0
+  end
 end

@@ -214,3 +214,8 @@ without Gitea access. The issue remains the place for discussion.
   makes the front page what needs attention, worst first, then every stack by
   host. A stack is a folder in a source, and stacks stay put when their state
   changes.
+- [`decisions/0046-each-host-reports-what-it-runs.md`](decisions/0046-each-host-reports-what-it-runs.md)
+  has a fleet reporter on each host push its containers to Pedant each minute,
+  through a push monitor with `reports:`. The deployments page compares that
+  with git. The reporter never gets Docker's socket, or `inspect`, so it can't
+  read a secret.
