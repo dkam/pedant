@@ -1,7 +1,7 @@
 # 0047: An http check can read a value
 
 **Date:** 2026-12-11
-**Status:** Proposed
+**Status:** Accepted
 **Extends:** ADR 0019 (push values), ADR 0022 (http body checks), ADR 0023
 (value forecasts)
 
