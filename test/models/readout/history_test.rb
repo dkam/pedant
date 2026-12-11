@@ -47,6 +47,19 @@ class Readout::HistoryTest < ActiveSupport::TestCase
     assert_equal({ every_seconds: 3600 }, monitor[:push][:expected])
   end
 
+  test "an http monitor's value comes with its limits and forecast" do
+    source = monitor_source({ "monitors.yml" => { "tuber" => { "http" => "http://tuber.local/status",
+      "value" => { "json" => "percent_full", "label" => "Full", "unit" => "%", "down_above" => 80 } } } }, "queues")
+    source.sync!
+    tuber = source.monitors.sole
+    tuber.record(Uptime::Result.new(status: "up", value: 21.5))
+
+    monitor = Readout::History.new(tuber).to_h[:monitor]
+
+    assert_equal ReadoutTest::MONITOR_FIELDS + %i[ interval_seconds timeout_seconds value ], monitor.keys
+    assert_equal({ label: "Full", unit: "%", last: 21.5, shown: "21.5%", limits: { "down_above" => 80 }, forecast: nil }, monitor[:value])
+  end
+
   test "the chart's checks are the latest, oldest first" do
     travel_to 1.hour.ago do
       @splat.record(Uptime::Result.new(status: "up", latency_ms: 10))

@@ -219,6 +219,10 @@ without Gitea access. The issue remains the place for discussion.
   through a push monitor with `reports:`. The stacks page compares that with
   git. The reporter never gets Docker's socket, or `inspect`, so it can't read
   a secret.
+- [`decisions/0047-values-read-by-http-checks.md`](decisions/0047-values-read-by-http-checks.md)
+  lets an http monitor read a number from its JSON answer, judged against
+  limits and a forecast as a push's value is. A service that already reports
+  how full it is needs nothing to push it.
 - [`decisions/0048-stacks-page-groupings.md`](decisions/0048-stacks-page-groupings.md)
   renames the deployments page to Stacks, and groups it by host, source or
   image. It settles the words: source, stack, host, deployment. There's no

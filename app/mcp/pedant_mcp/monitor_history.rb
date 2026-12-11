@@ -6,7 +6,7 @@ module PedantMcp
     tool_name "monitor_history"
     description "One monitor: how it's checked, its state changes and its recent checks, newest first. " \
       "State changes are kept for good; checks for #{Uptime::Check::RETENTION.inspect}. " \
-      "A push monitor also gets what push_monitors gives."
+      "A push monitor also gets what push_monitors gives, and an http one with a value its limits and forecast."
     annotations(read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
     input_schema(
       properties: {
