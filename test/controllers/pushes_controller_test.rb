@@ -188,6 +188,70 @@ class PushesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # What the host runs (ADR 0046): JSON, from the host's fleet reporter.
+  test "a push to a monitor with reports: carries what the host runs" do
+    resync("reports" => "misc01")
+
+    push_report [ { name: "app-web-1", project: "app", service: "web", image: "app:v1", state: "running" } ]
+
+    assert_response :success
+    assert_equal [ "up", "1 container, 1 running" ], @monitor.reload.then { |monitor| [ monitor.state, monitor.last_message ] }
+    assert_equal "app:v1", @monitor.host_report.containers.sole["image"]
+  end
+
+  test "a push that should carry a report and doesn't is down, saying why" do
+    resync("reports" => "misc01")
+
+    get "/api/push/#{@token}"
+    assert_response :unprocessable_content
+    assert_equal({ "ok" => false, "msg" => "The push carried no report" }, response.parsed_body)
+    assert_equal [ "down", "The push carried no report" ], @monitor.reload.then { |monitor| [ monitor.state, monitor.last_message ] }
+
+    push_report "nonsense"
+    assert_response :unprocessable_content
+    assert_nil @monitor.reload.host_report
+  end
+
+  test "a reporter that says it's down is down, and the last report stays" do
+    resync("reports" => "misc01")
+    push_report [ { name: "app-web-1", state: "running" } ]
+
+    post "/api/push/#{@token}", params: { status: "down", msg: "Docker didn't answer" }, as: :json
+
+    assert_response :success
+    assert_equal [ "down", "Docker didn't answer" ], @monitor.reload.then { |monitor| [ monitor.state, monitor.last_message ] }
+    assert_equal 1, @monitor.host_report.containers.size
+  end
+
+  test "a report to a monitor that doesn't report a host isn't kept" do
+    push_report [ { name: "app-web-1" } ]
+
+    assert_response :success
+    assert_equal "up", @monitor.reload.state
+    assert_empty HostReport.all
+  end
+
+  test "a report from outside the tailnet isn't kept" do
+    resync("reports" => "misc01")
+    integration_session.remote_addr = "203.0.113.5"
+
+    push_report [ { name: "app-web-1" } ]
+
+    assert_response :not_found
+    assert_empty HostReport.all
+  end
+
+  test "what a host runs stays out of the log" do
+    resync("reports" => "misc01")
+    log = StringIO.new
+
+    with_logger(ActiveSupport::Logger.new(log)) { push_report [ { name: "app-web-1", image: "a-private-image" } ] }
+
+    assert_response :success
+    assert_match(/"report" ?=> ?"\[FILTERED\]"/, log.string)
+    assert_not_includes log.string, "a-private-image"
+  end
+
   test "the token never reaches the log" do
     log = StringIO.new
     with_logger(ActiveSupport::Logger.new(log)) do
@@ -206,6 +270,11 @@ class PushesControllerTest < ActionDispatch::IntegrationTest
     # container appends Docker's gateway, and Puma sees Thruster on 127.0.0.1.
     def push_through_proxies(from:, headers: {})
       get "/api/push/#{@token}", headers: { "X-Forwarded-For" => "#{from}, 172.18.0.1" }.merge(headers), env: { "REMOTE_ADDR" => "127.0.0.1" }
+    end
+
+    # As reporter/report.rb pushes it.
+    def push_report(containers)
+      post "/api/push/#{@token}", params: { status: "up", report: { architecture: "amd64", containers: containers } }, as: :json
     end
 
     def resync(settings)

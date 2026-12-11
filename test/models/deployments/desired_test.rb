@@ -302,4 +302,22 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
     assert_empty desired.hosts
     assert_equal "Synced at 0000000, which is no longer in the checkout. The next sync reads it again", desired.reads.sole.note
   end
+
+  test "a source's stack folders that no deploy file deploys are listed" do
+    source = git_source(misc01_files.merge(
+      "caddy/compose.yml" => compose_file(caddy: "caddy:2"), "caddy/Caddyfile" => "",
+      "misc01/redis-booko/test/compose.yaml" => compose_file(redis: REDIS),
+      "misc01/kuma/docker-compose.override.yaml" => compose_file(kuma: "louislam/uptime-kuma:2"),
+      ".gitea/ci/compose.yaml" => compose_file(ci: "alpine")
+    ))
+    other = git_source({ ".doco-cd.hetz01.yml" => "name: caddy\nworking_dir: caddy\n", "caddy/compose.yaml" => compose_file(caddy: "caddy:2") }, "other")
+    top = git_source({ ".doco-cd.wss01.yml" => "name: top\n", "compose.yaml" => compose_file(web: "nginx"), "beside/compose.yaml" => compose_file(web: "nginx") }, "top")
+
+    desired = Deployments::Desired.new
+
+    assert_equal %w[ caddy misc01/kuma ], desired.undeployed(source)
+    assert_empty desired.undeployed(other)
+    assert_equal %w[ beside ], desired.undeployed(top)
+    assert_empty desired.undeployed(monitor_source({}, "koti-stacks"))
+  end
 end

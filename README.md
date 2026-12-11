@@ -38,8 +38,10 @@ own stacks repos and Pedant's settings. It does assume a few things:
 - **Public status pages**, defined in git too: each line rolls up some
   monitors, with its uptime over 24 hours, 7 days and 90 days. A page can have
   a host of its own, which shows nothing else of Pedant.
-- **Desired state:** what each host should run, read from doco-cd's
-  `.doco-cd.<host>.yml` files.
+- **What runs where:** what each host should run, read from doco-cd's
+  `.doco-cd.<host>.yml` files, beside what it does run, from a
+  [fleet reporter](reporter/README.md) on each host. By host, by repo, or by
+  image, to see every version of one that runs.
 - **A read-only MCP server** at `POST /mcp`, so agents can ask what's up.
 - **Sign-in** by a password for one owner, or OIDC.
 
@@ -77,6 +79,11 @@ monitors:
       warn_above: 80
       down_above: 90
       forecast: { reaches: 100, down_within: 3d }
+  misc01-fleet:
+    push: sha256:7be0…
+    interval: 1m
+    grace: 5m
+    reports: misc01       # what runs on that host: see reporter/README.md
   queue-full:
     http: http://tuber.local:9100/status
     value:

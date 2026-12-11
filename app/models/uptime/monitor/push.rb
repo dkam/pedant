@@ -6,6 +6,7 @@
 # - Runs: status=start, then the finish. The duration is kept, and a run
 #   longer than max_runtime is down without waiting for the interval.
 # - A cron schedule in place of an interval, so days off aren't missed.
+# - A host's report: what runs on the host that reports: names (ADR 0046).
 module Uptime::Monitor::Push
   extend ActiveSupport::Concern
 
@@ -73,6 +74,8 @@ module Uptime::Monitor::Push
 
   def scheduled? = options["schedule"].present?
   def max_runtime = options["max_runtime"]
+  # The host whose containers its pushes report, or nil.
+  def reports = options["reports"]
 
   def schedule_in_words
     "#{options["schedule"]} (#{options["timezone"]})" if scheduled?

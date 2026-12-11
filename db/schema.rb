@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
   create_table "alert_channels", force: :cascade do |t|
     t.string "type", null: false
     t.boolean "enabled", default: true, null: false
@@ -51,6 +51,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
+  end
+
+  create_table "host_reports", force: :cascade do |t|
+    t.integer "monitor_id", null: false
+    t.datetime "reported_at", null: false
+    t.string "architecture"
+    t.json "containers", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["monitor_id"], name: "index_host_reports_on_monitor_id", unique: true
   end
 
   create_table "oidc_providers", force: :cascade do |t|
@@ -181,6 +191,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   add_foreign_key "alert_deliveries", "alert_channels", column: "channel_id"
   add_foreign_key "alert_deliveries", "alerts"
   add_foreign_key "alerts", "uptime_monitors", column: "monitor_id"
+  add_foreign_key "host_reports", "uptime_monitors", column: "monitor_id"
   add_foreign_key "oidc_sessions", "users"
   add_foreign_key "status_pages", "sources"
   add_foreign_key "uptime_checks", "uptime_monitors", column: "monitor_id"
