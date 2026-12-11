@@ -26,7 +26,7 @@ module PedantMcp
         change to a monitor is a pull request there, not a call here.
 
         States: up; down (failures in a row passed its retries, or a push was
-        missed or reported down); warn (a pushed value is past a warn limit, or
+        missed or reported down); warn (a value is past a warn limit, or
         forecast to reach its level soon; or a certificate expires within its
         warn_within, and is down within its down_within); pending (no conclusive result yet);
         unknown (Pedant's own connection or name lookups were down, so it

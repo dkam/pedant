@@ -101,6 +101,23 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-chart=value]", 0
   end
 
+  test "an http monitor's value is charted beside its latency, with its forecast" do
+    source = monitor_source({ "monitors.yml" => { "tuber" => { "http" => "http://tuber.local/status",
+      "value" => { "json" => "percent_full", "label" => "Full", "unit" => "%", "down_above" => 80, "forecast" => { "reaches" => 100, "down_within" => "2d" } } } } }, "queues")
+    source.sync!
+    monitor = source.monitors.sole
+    [ 20, 21.5 ].each { |percent| monitor.record(Uptime::Result.new(status: "up", value: percent, latency_ms: 12)) }
+
+    sign_in_with_password
+
+    get monitor_url(monitor)
+
+    assert_select "[data-chart=value]", /Full \(%\)/
+    assert_select "[data-chart=value]", /21\.5%/
+    assert_select "[data-chart=latency]", /Latency \(ms\)/
+    assert_select "[data-forecast]", /Not heading for 100%/
+  end
+
   test "a value with a forecast shows when it reaches its level, or that it isn't heading there" do
     _token, digest = push_token
     disk = monitor_source({ "monitors.yml" => {

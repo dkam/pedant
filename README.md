@@ -20,7 +20,8 @@ own stacks repos and Pedant's settings. It does assume a few things:
 ## What it does
 
 - **HTTP and TCP checks** on a schedule. An HTTP check can expect a status
-  range, text in the body, or values at JSON paths.
+  range, text in the body, or values at JSON paths. It can also read a number
+  from the body, judged as a push's value is (below).
 - **Certificate expiry:** a `tls:` monitor warns 14 days before a site's
   certificate expires, and is down (and alerts) 7 days before.
 - **Push monitors** for jobs, at Kuma's URL shape
@@ -76,6 +77,12 @@ monitors:
       warn_above: 80
       down_above: 90
       forecast: { reaches: 100, down_within: 3d }
+  queue-full:
+    http: http://tuber.local:9100/status
+    value:
+      json: percent_full  # where the number is: keys and indexes, joined with dots
+      unit: "%"
+      down_above: 80
 ```
 
 The token goes in the job's curl and only its digest in git. Unknown keys are

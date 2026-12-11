@@ -58,6 +58,8 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   follow a cron schedule (ADRs 0018, 0019; `Uptime::Monitor::Push`). A value
   can have a forecast, such as free space reaching 0 within 3 days (ADR 0023,
   `Uptime::Forecast`); disk and inodes are pushed from a host-reporter stack.
+  An http monitor can read a value from its answer, judged the same way (ADR
+  0047, `Uptime::Monitor::Value`).
   Pushes are taken only from the tailnet, or from the addresses in the
   monitor's `from:` (ADR 0027).
 - **Splat's check-ins:** splat keeps the Rails apps' own job check-ins. Pedant

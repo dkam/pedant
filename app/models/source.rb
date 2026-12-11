@@ -23,7 +23,7 @@ class Source < ApplicationRecord
   KEY = /\A[a-z0-9][a-z0-9_-]*\z/
   KINDS = Uptime::Monitor::KINDS
   FIELDS = {
-    "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify remind_every ],
+    "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify value remind_every ],
     "tcp" => %w[ name interval timeout retries remind_every ],
     "tls" => %w[ name interval timeout retries remind_every warn_within down_within ],
     "push" => %w[ name interval schedule timezone grace max_runtime value from remind_every ]
@@ -44,6 +44,8 @@ class Source < ApplicationRecord
   # A host on its own, for a tls monitor on port 443.
   HOST = /\A(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])\z/
   VALUE_FIELDS = %w[ label unit warn_above warn_below down_above down_below forecast ].freeze
+  # An http monitor's value also says where in the answer it is (ADR 0047).
+  HTTP_VALUE_FIELDS = [ "json", *VALUE_FIELDS ].freeze
   FORECAST_FIELDS = %w[ reaches down_within warn_within ].freeze
   # 30s, 5m, 3h, 1d, or plain seconds.
   DURATION = /\A(\d+)\s*(s|m|h|d)\z/
@@ -413,6 +415,15 @@ class Source < ApplicationRecord
       problems << "tls_verify must be true or false" unless [ true, false ].include?(settings["tls_verify"])
       problems << "expect_body must be the text to find" if settings.key?("expect_body") && !(settings["expect_body"].is_a?(String) && settings["expect_body"].present?)
       problems.concat expect_json_problems(settings["expect_json"]) if settings.key?("expect_json")
+      problems.concat http_value_problems(settings["value"]) if settings.key?("value")
+      problems
+    end
+
+    def http_value_problems(value)
+      problems = value_problems(value, fields: HTTP_VALUE_FIELDS)
+      if value.is_a?(Hash) && !(value["json"].is_a?(String) && value["json"].match?(JSON_PATH))
+        problems << "value needs json: where in the answer its number is, as keys joined with dots, such as queues.fetch.waiting"
+      end
       problems
     end
 
@@ -506,11 +517,11 @@ class Source < ApplicationRecord
       []
     end
 
-    def value_problems(value)
+    def value_problems(value, fields: VALUE_FIELDS)
       return [ "value should be a map (label, unit, and limits)" ] unless value.is_a?(Hash)
 
       problems = []
-      unknown = value.keys.map(&:to_s) - VALUE_FIELDS
+      unknown = value.keys.map(&:to_s) - fields
       problems << "value has an unknown #{"setting".pluralize(unknown.size)} #{unknown.join(", ")}" if unknown.any?
       limits = value.slice(*VALUE_FIELDS.grep(/_/))
       limits.each { |name, limit| problems << "value #{name} must be a number" unless limit.is_a?(Numeric) }

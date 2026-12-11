@@ -19,7 +19,7 @@
   <% else %>
     <div><dt class="text-faint">Every</dt><dd><%= @monitor.interval %>s, <%= @monitor.timeout %>s timeout, <%= pluralize(@monitor.retries, "retry") %></dd></div>
   <% end %>
-  <% if @monitor.push? && @monitor.forecast? %>
+  <% if @monitor.forecast? %>
     <div data-forecast><dt class="text-faint">Forecast</dt><dd><%= @monitor.forecast_in_words %></dd></div>
   <% end %>
   <div><dt class="text-faint">Defined in</dt><dd class="font-mono"><%= @monitor.source.name %>: <%= @monitor.defined_in %></dd></div>
@@ -64,15 +64,15 @@
 <% end %>
 
 <div class="mt-6 grid gap-4 md:grid-cols-2">
+  <% value = @monitor.value_settings %>
+  <% if value.any? %>
+    <%= line_chart @chart_checks.map(&:value), kind: "value",
+          title: [ value["label"].presence || "Value", ("(#{value["unit"]})" if value["unit"].present?) ].compact.join(" "),
+          limits: value.slice("warn_above", "warn_below").values.map { |limit| [ limit, "warn" ] } +
+                  value.slice("down_above", "down_below").values.map { |limit| [ limit, "down" ] },
+          format: ->(number) { @monitor.format_value(number) } %>
+  <% end %>
   <% if @monitor.push? %>
-    <% value = @monitor.value_settings %>
-    <% if value.any? %>
-      <%= line_chart @chart_checks.map(&:value), kind: "value",
-            title: [ value["label"].presence || "Value", ("(#{value["unit"]})" if value["unit"].present?) ].compact.join(" "),
-            limits: value.slice("warn_above", "warn_below").values.map { |limit| [ limit, "warn" ] } +
-                    value.slice("down_above", "down_below").values.map { |limit| [ limit, "down" ] },
-            format: ->(number) { @monitor.format_value(number) } %>
-    <% end %>
     <%= duration_chart @chart_checks.map(&:duration_ms) %>
   <% else %>
     <%= line_chart @chart_checks.map(&:latency_ms), kind: "latency", title: "Latency (ms)", format: ->(number) { "#{number} ms" } %>

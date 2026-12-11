@@ -46,7 +46,7 @@ class Readout::History
       if @monitor.push?
         { push: Readout::Push.new(@monitor, now: @now).to_h }
       else
-        { interval_seconds: @monitor.interval, timeout_seconds: @monitor.timeout }
+        { interval_seconds: @monitor.interval, timeout_seconds: @monitor.timeout, value: Readout::Value.new(@monitor).to_h }.compact
       end
     end
 

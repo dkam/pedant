@@ -214,3 +214,7 @@ without Gitea access. The issue remains the place for discussion.
   makes the front page what needs attention, worst first, then every stack by
   host. A stack is a folder in a source, and stacks stay put when their state
   changes.
+- [`decisions/0047-values-read-by-http-checks.md`](decisions/0047-values-read-by-http-checks.md)
+  lets an http monitor read a number from its JSON answer, judged against
+  limits and a forecast as a push's value is. A service that already reports
+  how full it is needs nothing to push it.

@@ -3,6 +3,7 @@ require "net/http"
 # One HTTP check: GET the target, follow redirects, and compare the final
 # status with what the monitor expects. With expect_body or expect_json, the
 # body of a good answer is checked too (Kuma's keyword and json-query monitors).
+# With a value, a number is read from it (ADR 0047), for the monitor to judge.
 class Uptime::HttpCheck
   MAX_REDIRECTS = 5
   # Only read when a body check needs it, and never past this.
@@ -15,6 +16,7 @@ class Uptime::HttpCheck
     @tls_verify = options.fetch("tls_verify", true)
     @expect_body = options["expect_body"]
     @expect_json = options["expect_json"]
+    @value_path = options.dig("value", "json")
   end
 
   def call
@@ -23,13 +25,17 @@ class Uptime::HttpCheck
     latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
     status = response.code.to_i
 
-    problem = if @expect.none? { |range| range.cover?(status) }
-      "HTTP #{status}"
+    if @expect.none? { |range| range.cover?(status) }
+      problem = "HTTP #{status}"
     else
-      body_problem(body)
+      problem = body_problem(body)
+      # Read even when the body is wrong some other way, so its history has
+      # no gap.
+      value, value_problem = read_value(body) if @value_path
+      problem ||= value_problem
     end
 
-    Uptime::Result.new(status: problem ? "down" : "up", latency_ms: latency_ms, message: problem)
+    Uptime::Result.new(status: problem ? "down" : "up", latency_ms: latency_ms, message: problem, value: value)
   rescue BodyTooLarge
     down "Body larger than #{MAX_BODY / 1.megabyte} MB"
   rescue TooManyRedirects
@@ -55,7 +61,7 @@ class Uptime::HttpCheck
           verify_mode: @tls_verify ? OpenSSL::SSL::VERIFY_PEER : OpenSSL::SSL::VERIFY_NONE,
           open_timeout: @timeout, read_timeout: @timeout, write_timeout: @timeout, ssl_timeout: @timeout) do |http|
         http.request(Net::HTTP::Get.new(uri, "User-Agent" => "Pedant/#{Pedant::VERSION}")) do |response|
-          body = read_body(response) if @expect_body || @expect_json
+          body = read_body(response) if @expect_body || @expect_json || @value_path
         end
       end
 
@@ -83,23 +89,40 @@ class Uptime::HttpCheck
       end
     end
 
-    # The first path whose value isn't the expected one, if any. A path is
-    # keys and array indexes joined with dots: workers.0.alive.
+    # The first path whose value isn't the expected one, if any.
     def json_problem(body)
       document = JSON.parse(body.to_s)
       @expect_json.each do |path, expected|
-        found = path.split(".").reduce([ document ]) do |(node), step|
-          if node.is_a?(Hash) && node.key?(step) then [ node[step] ]
-          elsif node.is_a?(Array) && step.match?(/\A\d+\z/) && step.to_i < node.size then [ node[step.to_i] ]
-          else break nil
-          end
-        end
+        found = find(path, document)
         return "#{path} is missing" if found.nil?
         return "#{path} is #{found.first.to_json}, expected #{expected.to_json}" unless found.first == expected
       end
       nil
     rescue JSON::ParserError
       "Body isn't JSON"
+    end
+
+    # The number at the value's path, and what's wrong if there isn't one.
+    def read_value(body)
+      found = find(@value_path, JSON.parse(body.to_s))
+      if found.nil? then [ nil, "#{@value_path} is missing" ]
+      elsif found.first.is_a?(Numeric) && found.first.to_f.finite? then [ found.first, nil ]
+      else [ nil, "#{@value_path} is #{found.first.to_json}, not a number" ]
+      end
+    rescue JSON::ParserError
+      [ nil, "Body isn't JSON" ]
+    end
+
+    # What's at a path in a JSON document, in an array of its own since it may
+    # be nil; or nil if there's nothing. A path is keys and array indexes
+    # joined with dots: workers.0.alive.
+    def find(path, document)
+      path.split(".").reduce([ document ]) do |(node), step|
+        if node.is_a?(Hash) && node.key?(step) then [ node[step] ]
+        elsif node.is_a?(Array) && step.match?(/\A\d+\z/) && step.to_i < node.size then [ node[step.to_i] ]
+        else break nil
+        end
+      end
     end
 
     def down(message)
