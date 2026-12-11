@@ -1,4 +1,4 @@
-# What each host runs: the running side of the deployments page
+# What each host runs: the running side of the stacks page
 # (dkam/pedant#16), and the one place it's read from. Where it comes from is
 # this class's business: today each host's fleet reporter (ADR 0046,
 # HostReport), and doco-cd's API could be another reader beside it.
@@ -17,6 +17,14 @@ class Deployments::Running
   Container = Data.define(:name, :project, :service, :image, :image_id, :digests, :state, :status,
     :created_at, :version, :revision, :deployment, :deployed_sha, :deployed_from) do
     def running? = state == "running"
+
+    # What it runs, as something to read. Docker gives only an id once the tag
+    # it was started from names another image, and then what the image was
+    # pulled as says more.
+    def reference
+      named = image unless image&.start_with?("sha256:")
+      named || digests.first || image || image_id
+    end
 
     # Whether it runs the image git names. By digest if git gives one, since a
     # tag can be moved, and otherwise by name and tag.

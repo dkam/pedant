@@ -99,4 +99,106 @@ class Readout::DeploymentsTest < ActiveSupport::TestCase
 
     assert_equal({ "db" => :missing, "web" => :missing }, statuses)
   end
+
+  # By source (ADR 0048)
+
+  test "each source has the stacks its deploy files declare, whichever host they're on" do
+    silo = git_source({
+      ".doco-cd.hetz01.yml" => "name: relay\nworking_dir: .\n",
+      ".doco-cd.misc01.yml" => "name: site\nworking_dir: .\n---\nname: relay\nworking_dir: .\n",
+      "compose.yaml" => compose_file(web: "nginx")
+    }, "silodrive-infra")
+    monitor_source({}, "monitors-only").sync!
+
+    sources = Readout::Deployments.new.sources
+
+    assert_equal %w[ booko-services monitors-only silodrive-infra ], sources.map { |read, _stacks| read.source.name }
+    assert_equal [ %w[ app misc01 ] ], sources.first.last.map { |stack| [ stack.name, stack.host ] }
+    assert_empty sources.second.last
+    assert_equal silo.commit_sha, sources.third.first.commit_sha
+    assert_equal [ %w[ relay hetz01 ], %w[ relay misc01 ], %w[ site misc01 ] ], sources.third.last.map { |stack| [ stack.name, stack.host ] }
+  end
+
+  # By image (ADR 0048)
+
+  def images = Readout::Deployments.new.images
+  # { repository => { version => ["host stack service: status"] } }
+  def image_uses
+    images.to_h do |image|
+      [ image.repository, image.versions.transform_values { |uses| uses.map { |use| "#{[ use.host, use.stack, use.service.name ].compact.join(" ")}: #{use.service.status}" } } ]
+    end
+  end
+
+  test "an image lists everything that uses it, by version, oldest first" do
+    git_source({
+      ".doco-cd.hetz01.yml" => "name: gr\nworking_dir: gr\n---\nname: spool\nworking_dir: spool\n",
+      "gr/compose.yaml" => compose_file(tuber: "ghcr.io/tuberq/tuber:0.27.0"), "spool/compose.yaml" => compose_file(tuber: "ghcr.io/tuberq/tuber:0.9.0")
+    }, "other")
+    host_reports "hetz01", [
+      container("gr", "tuber", "ghcr.io/tuberq/tuber:0.27.0"), container("spool", "tuber", "ghcr.io/tuberq/tuber:0.9.0"),
+      container("byhand", "queue", "ghcr.io/tuberq/tuber:0.27.0")
+    ]
+
+    assert_equal({
+      "0.9.0" => [ "hetz01 spool tuber: running" ],
+      "0.27.0" => [ "hetz01 byhand queue: unlisted", "hetz01 gr tuber: running" ]
+    }, image_uses["ghcr.io/tuberq/tuber"])
+    assert_equal %w[ 0.9.0 0.27.0 ], images.find { |image| image.repository.end_with?("tuber") }.versions.keys
+  end
+
+  test "images are in order of their last name, however git writes them" do
+    host_reports "misc01", [ container("app", "web", APP), container("app", "db", "postgres:18"), container("other", "db", "docker.io/library/postgres:17") ]
+
+    assert_equal %w[ ghcr.io/dkam/app docker.io/library/postgres ], images.map(&:repository)
+    assert_equal %w[ 17 18 ], images.last.versions.keys
+  end
+
+  test "an image is listed at the version that runs, not the one git names" do
+    host_reports "misc01", [ container("app", "web", "ghcr.io/dkam/app:v1"), container("app", "db", "postgres:18") ]
+
+    assert_equal({ "v1" => [ "misc01 app web: differs" ] }, image_uses["ghcr.io/dkam/app"])
+  end
+
+  test "where nothing runs or nothing reports, an image is listed at the version git names" do
+    assert_equal({ "v2" => [ "misc01 app web: unreported" ] }, image_uses["ghcr.io/dkam/app"])
+
+    host_reports "misc01", [ container("app", "db", "postgres:18") ]
+    assert_equal({ "v2" => [ "misc01 app web: missing" ] }, image_uses["ghcr.io/dkam/app"])
+
+    host_reports "misc01", [ container("app", "web", "ghcr.io/dkam/app:v1") ], at: 1.hour.ago
+    assert_equal({ "v2" => [ "misc01 app web: unknown" ] }, image_uses["ghcr.io/dkam/app"])
+  end
+
+  test "a service running two versions is under both, and only the one git doesn't name differs" do
+    host_reports "misc01", [ container("app", "web", APP), container("app", "web", "ghcr.io/dkam/app:v1", name: "app-web-2"), container("app", "db", "postgres:18") ]
+
+    assert_equal({ "v1" => [ "misc01 app web: differs" ], "v2" => [ "misc01 app web: running" ] }, image_uses["ghcr.io/dkam/app"])
+  end
+
+  test "an image with no tag is listed by its digest" do
+    digest = "sha256:#{"ab" * 32}"
+    host_reports "misc01", [ container("app", "web", "sha256:1234", digests: [ "ghcr.io/dkam/app@#{digest}" ]) ]
+
+    assert_equal [ "sha256:abababababab" ], image_uses["ghcr.io/dkam/app"].keys
+  end
+
+  test "what has no image to name comes last" do
+    git_source({
+      ".doco-cd.hetz01.yml" => "name: odd\nworking_dir: .\n",
+      "compose.yaml" => { "services" => { "built" => { "build" => "." }, "var" => { "image" => "${IMAGE}:v1" }, "tag" => { "image" => "ghcr.io/dkam/app:${TAG}" } } }.to_yaml
+    }, "other")
+    host_reports "misc01", [ container("loose", "old", "sha256:1234") ]
+
+    assert_nil images.last.repository
+    assert_equal({ nil => [ "misc01 loose old: unlisted", "hetz01 odd built: unreported", "hetz01 odd var: unreported" ] }, image_uses[nil])
+    assert_equal [ "hetz01 odd tag: unreported" ], image_uses["ghcr.io/dkam/app"]["${TAG}"]
+  end
+
+  test "an image's own version label is kept, for a tag that says little" do
+    host_reports "misc01", [ container("web", "caddy", "caddy:2-alpine", version: "v2.11.2"), container("app", "web", APP, version: "") ]
+    labelled = images.flat_map(&:uses).to_h { |use| [ use.service.name, use.labelled ] }
+
+    assert_equal [ "v2.11.2" ], labelled["caddy"]
+    assert_empty labelled["web"]
+  end
 end

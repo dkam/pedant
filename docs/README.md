@@ -216,6 +216,10 @@ without Gitea access. The issue remains the place for discussion.
   changes.
 - [`decisions/0046-each-host-reports-what-it-runs.md`](decisions/0046-each-host-reports-what-it-runs.md)
   has a fleet reporter on each host push its containers to Pedant each minute,
-  through a push monitor with `reports:`. The deployments page compares that
-  with git. The reporter never gets Docker's socket, or `inspect`, so it can't
-  read a secret.
+  through a push monitor with `reports:`. The stacks page compares that with
+  git. The reporter never gets Docker's socket, or `inspect`, so it can't read
+  a secret.
+- [`decisions/0048-stacks-page-groupings.md`](decisions/0048-stacks-page-groupings.md)
+  renames the deployments page to Stacks, and groups it by host, source or
+  image. It settles the words: source, stack, host, deployment. There's no
+  "product" above a stack, because the repo already says it.

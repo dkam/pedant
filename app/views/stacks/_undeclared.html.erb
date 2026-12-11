@@ -1,0 +1,34 @@
+<%# What a host runs that no deploy file declares. Not a fault while stacks are
+    still moving to doco-cd: most of a host is here until then. named is
+    whether to say which host, where the heading doesn't. %>
+<% count = host.undeclared.values.sum(&:size) %>
+<details data-undeclared="<%= host.name %>" class="mt-3 text-sm">
+  <summary class="cursor-pointer text-soft"><% if named %><%= host.name %>: <% end %><%= pluralize(count, "container") %> that no deploy file declares</summary>
+  <div class="mt-2 overflow-x-auto rounded-lg border border-rule bg-surface">
+    <table class="w-full text-sm">
+      <thead class="bg-canvas text-left text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="w-1/3 px-4 py-2">Stack</th>
+          <th class="px-4 py-2">Containers</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-rule-faint">
+        <% host.undeclared.each do |project, containers| %>
+          <tr data-project="<%= project %>" class="align-top">
+            <td class="px-4 py-3"><% if project %><%= project %><% else %><span class="text-faint">Not from Compose</span><% end %></td>
+            <td class="px-4 py-3">
+              <ul class="space-y-1">
+                <% containers.each do |container| %>
+                  <li data-container="<%= container.name %>" class="flex items-baseline justify-between gap-4">
+                    <span class="min-w-0 wrap-anywhere"><span class="text-soft"><%= container.service || container.name %></span> <%= short_reference(running_image(container)) %></span>
+                    <span class="max-w-1/2 shrink-0 text-right"><%= container_status(container) %></span>
+                  </li>
+                <% end %>
+              </ul>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</details>

@@ -25,13 +25,7 @@ module DeploymentsHelper
     tag.code(digest ? "#{name}@#{digest.first(19)}…" : name, class: "font-mono text-xs", title: image)
   end
 
-  # The image a container runs. Docker gives only an id once the tag it was
-  # started from names another image, and then what it was pulled as says more.
-  def running_image(container)
-    image = container.image
-    image = container.digests.first || image if image.nil? || image.start_with?("sha256:")
-    image || container.image_id || "an unnamed image"
-  end
+  def running_image(container) = container.reference || "an unnamed image"
 
   # "stopped: Exited (1) 3 minutes ago", "running for 17 days".
   def service_status(service)
@@ -43,15 +37,39 @@ module DeploymentsHelper
     tag.span(words, class: "#{colour} text-xs", title: ("Started #{since.utc.iso8601}" if since))
   end
 
+  # In Docker's words, for a container no deploy file declares.
+  def container_status(container)
+    tag.span(container.status || container.state, class: "#{container.running? ? "text-soft" : "text-warn"} text-xs")
+  end
+
+  # A use's status in the list of images, where what nothing reports on is there
+  # because git says so.
+  def use_status(use)
+    case use.service.status
+    when :unreported then tag.span("in git", class: "text-faint text-xs")
+    when :unlisted then container_status(use.service.containers.first)
+    else service_status(use.service)
+    end
+  end
+
+  # What an image's own label says its version is, unless its tag says so too.
+  def labelled_version(use)
+    versions = use.labelled.reject { |version| use.version.to_s.include?(version.delete_prefix("v")) }
+    tag.span("labelled #{versions.to_sentence}", class: "text-xs text-faint", title: "Its org.opencontainers.image.version label") if versions.any?
+  end
+
+  # ghcr.io/tuberq/tuber, or just redis: what comes before it goes without saying.
+  def repository_in_short(repository) = repository.delete_prefix("docker.io/library/").delete_prefix("docker.io/")
+
   # What Pedant is named for.
   def well_actually(host, service)
     running = service.containers.map { |container| running_image(container) }.uniq
     named = running.map { |image| image_in_short(image) }.uniq
     wanted = image_in_short(service.image)
     if named == [ wanted ]
-      "Well, actually, #{host.name} is running a different build of #{wanted} from the one git says."
+      "Well, actually, #{host} is running a different build of #{wanted} from the one git says."
     else
-      "Well, actually, #{host.name} is running #{named.to_sentence}, and git says #{wanted}."
+      "Well, actually, #{host} is running #{named.to_sentence}, and git says #{wanted}."
     end
   end
 

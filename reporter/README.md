@@ -1,7 +1,7 @@
 # Fleet reporter
 
 Tells Pedant what a host runs, every minute. With one on each host, Pedant's
-deployments page shows what runs beside what git says should (ADR 0046).
+stacks page shows what runs beside what git says should (ADR 0046).
 
 It sends each container's name, image, image digests, state, when it was made,
 its Compose project and service, its image's version labels, and doco-cd's

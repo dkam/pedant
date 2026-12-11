@@ -39,7 +39,8 @@ own stacks repos and Pedant's settings. It does assume a few things:
   a host of its own, which shows nothing else of Pedant.
 - **What runs where:** what each host should run, read from doco-cd's
   `.doco-cd.<host>.yml` files, beside what it does run, from a
-  [fleet reporter](reporter/README.md) on each host.
+  [fleet reporter](reporter/README.md) on each host. By host, by repo, or by
+  image, to see every version of one that runs.
 - **A read-only MCP server** at `POST /mcp`, so agents can ask what's up.
 - **Sign-in** by a password for one owner, or OIDC.
 

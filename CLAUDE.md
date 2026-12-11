@@ -91,6 +91,10 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   that reads it. **Nothing runs a bare `docker inspect` or reads
   `.Config.Env`, because it returns secrets in plaintext** (ADR 0007): the
   reporter's socket proxy doesn't even allow `inspect`.
+- **Stacks page** (ADR 0048): what git says beside what runs, at `/stacks`, by
+  host, source or image (`Readout::Deployments`; the front page's list is
+  `Readout::Stacks`). A source is a repo, a stack is what's deployed together
+  (Compose's project), and a deployment is one being deployed.
 
 Later milestones, once the doco-cd trial on misc01 exists: read doco-cd's API,
 compare desired state (`.doco-cd.<host>.yml`, from every source repo: ADR
