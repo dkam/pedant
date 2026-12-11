@@ -80,8 +80,32 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "form[action=?] input[name=?]", sources_path, "source[name]"
     assert_select "form[action=?] input[name=?]", sources_path, "source[path]"
-    # A saved source's name can't be changed; only its path.
     assert_select "form[action=?] input[name=?]", source_path(source), "source[path]"
+    assert_select "form[action=?] input[name=?][value=koti]", source_path(source), "source[name]"
+  end
+
+  test "renaming a source keeps its monitors and their history" do
+    sign_in_with_password
+    source = Source.create!(name: "koti", path: @dir).tap(&:sync!)
+    monitor_ids = source.monitors.ids
+
+    patch source_url(source), params: { source: { name: "Home", path: @dir } }
+
+    assert_redirected_to settings_url
+    assert_equal "Home", source.reload.name
+    assert_equal monitor_ids, source.monitors.active.ids
+  end
+
+  test "a source has to have a name" do
+    sign_in_with_password
+    source = Source.create!(name: "koti", path: @dir)
+
+    patch source_url(source), params: { source: { name: " ", path: @dir } }
+
+    assert_response :unprocessable_content
+    assert_select "[data-source] .alert", /Name can't be blank/
+    assert_select "[data-source] p", "koti"
+    assert_equal "koti", source.reload.name
   end
 
   test "settings show the commit each source was synced at, and local changes" do

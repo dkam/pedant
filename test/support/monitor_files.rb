@@ -81,6 +81,23 @@ module MonitorFiles
     sha
   end
 
+  # What a host's fleet reporter said it runs (ADR 0046), at: how long ago.
+  # containers: each a hash of the fields reporter/report.rb sends.
+  def host_reports(host, containers, at: 10.seconds.ago, source: nil)
+    _token, digest = push_token("the token for #{host}")
+    source ||= Source.find_by(name: "reporters") || monitor_source({}, "reporters")
+    write_monitor_files(source.path, "#{host}/monitors.yml" => { "#{host}-fleet" => { "push" => digest, "interval" => "1m", "grace" => "5m", "reports" => host } })
+    source.sync!
+    monitor = source.monitors.find_by!(key: "#{host}-fleet")
+    HostReport.receive!(monitor, { "architecture" => "amd64", "containers" => containers }).tap { |report| report.update!(reported_at: at) }
+  end
+
+  # One of a host report's containers, deployed by doco-cd unless told otherwise.
+  def container(project, service, image, **fields)
+    { "name" => "#{project}-#{service}-1", "project" => project, "service" => service, "image" => image, "state" => "running",
+      "status" => "Up 2 days", "created_at" => 2.days.ago.to_i, "deployment" => project, "deployed_sha" => "5bd73e6aaaa" }.merge(fields.transform_keys(&:to_s))
+  end
+
   # A compose file running these images: { service => image }.
   def compose_file(services)
     { "services" => services.to_h { |service, image| [ service.to_s, { "image" => image } ] } }.to_yaml

@@ -22,6 +22,18 @@ never cross the SSH connection. Prefer
 `docker inspect --format '{{json .Config.Labels}} {{.Image}}' …` to a full
 `docker inspect` that gets filtered afterwards.
 
+**Docker's two lists carry no environment, but the rest of its GETs aren't
+safe.** `/containers/json` and `/images/json` have no `Env`, and the second
+gives each image's `RepoDigests`. A container's entry does have its `Command`,
+mounts and every label, so pick fields out of it. Allowing `GET /containers/*`
+through a socket proxy also allows `/containers/{id}/json` (`inspect`),
+`archive` and `export`, which read files out of any container. Allow exact
+paths. (Verified 2026-12-11 on Docker 29.10.1.)
+
+**A container's `Image` in `/containers/json` becomes an id (`sha256:…`) once
+its tag names another image,** so the tag it was started from is gone from the
+list. Its image's `RepoDigests` still say what it was pulled as.
+
 ## Check
 
 ```sh
@@ -34,4 +46,12 @@ docker rm -f envtest
 docker run -d --rm --name labeltest --entrypoint sleep <labelled-image> 30
 docker ps --filter name=labeltest --format '{{.Labels}}'
 docker rm -f labeltest
+
+# the lists carry no environment; archive, a GET, reads a file from a container
+S=/var/run/docker.sock
+curl -s --unix-socket $S http://d/containers/json | grep -c '"Env"'      # 0
+curl -s --unix-socket $S http://d/images/json | grep -o '"RepoDigests":[^]]*]' | head -1
+docker run -d --rm --name gettest busybox sleep 30
+curl -s --unix-socket $S 'http://d/containers/gettest/archive?path=/etc/hostname' | tar -t
+docker rm -f gettest
 ```

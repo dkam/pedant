@@ -1,0 +1,4 @@
+<%# Which commit a source was read at, and anything that got in the way. %>
+<% if read.commit_sha %>at <code class="font-mono" title="<%= read.commit_sha %>"><%= read.commit_sha.first(7) %></code><% end %><% if read.source.synced_at %><span class="text-faint"><%= ", " if read.commit_sha %>synced <%= time_ago_in_words(read.source.synced_at) %> ago</span><% end %>
+<% if read.source.dirty %>· <span class="text-warn">local changes, which aren't read</span><% end %>
+<% if read.note %>· <span class="<%= read.commit_sha ? "text-warn" : "text-faint" %>"><%= read.note %></span><% end %>

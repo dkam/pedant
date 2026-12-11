@@ -85,16 +85,23 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
 - **Front page** (ADR 0045): what needs attention, worst first, then every
   stack by host and name. A stack is a folder in a source: its `monitors.yml`
   and its `.doco-cd.<host>.yml` entry meet there (`Readout::Stacks`).
-- **Fleet inventory over SSH: optional, undecided.** If built, it uses
-  `docker ps` and field-selected `docker inspect`. **Never run a bare
-  `docker inspect` or read `.Config.Env`, because it returns secrets in
-  plaintext** (ADR 0007).
+- **Fleet reporter** (ADR 0046): `reporter/` is a stack for each host, which
+  pushes its containers to a push monitor with `reports: <host>`. Only the
+  latest is kept (`HostReport`), and `Deployments::Running` is the only thing
+  that reads it. **Nothing runs a bare `docker inspect` or reads
+  `.Config.Env`, because it returns secrets in plaintext** (ADR 0007): the
+  reporter's socket proxy doesn't even allow `inspect`.
+- **Stacks page** (ADR 0048): what git says beside what runs, at `/stacks`, by
+  host, source or image (`Readout::Deployments`; the front page's list is
+  `Readout::Stacks`). A source is a repo, a stack is what's deployed together
+  (Compose's project), and a deployment is one being deployed.
 
 Later milestones, once the doco-cd trial on misc01 exists: read doco-cd's API,
 compare desired state (`.doco-cd.<host>.yml`, from every source repo: ADR
 0030) with the running state and flag drift, PR previews, and triggering
 deploys after a merge. Keep the source of "what's running" behind an
-interface, so the SSH reader and a later doco-cd reader are interchangeable.
+interface (`Deployments::Running`), so the fleet reporter and a later doco-cd
+reader are interchangeable.
 
 Also eventual: **a CLI and an API**, so scripts and agents can ask "what runs
 where, at which version, and is it up" without the web UI. They follow the same
@@ -183,8 +190,8 @@ Not Postgres, not Redis, not Sidekiq.
     in the app, with the secret encrypted, not in env variables (ADR 0011).
   - The console is the way back in: `pedant:reset_password`,
     `pedant:reset_oidc`.
-- **SSH (if the inventory is built):** read-only commands only. Pedant never
-  runs anything on a host that changes state over SSH.
+- **No SSH to the hosts.** They push to Pedant (ADR 0046). Pedant holds no key
+  to any of them, and never changes anything on one.
 
 ## Development
 
