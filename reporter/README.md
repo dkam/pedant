@@ -48,5 +48,5 @@ it runs as undeclared.
    A push that Pedant doesn't know yet is refused, and tried again a minute
    later.
 
-If the reports stop, the monitor goes down and alerts, and the deployments
-page shows the host as unknown.
+If the reports stop, the monitor goes down and alerts, and the stacks page
+shows the host as unknown.
