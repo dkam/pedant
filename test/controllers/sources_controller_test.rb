@@ -65,6 +65,7 @@ class SourcesControllerTest < ActionDispatch::IntegrationTest
 
     get settings_url
 
+    assert_select "section#sources h2", "Sources"
     assert_select "[data-source]", /koti/
     assert_select "[data-source]", /1 monitor\b/
     assert_select "form[action=?]", sources_path
