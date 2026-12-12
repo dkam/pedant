@@ -3,9 +3,6 @@ require "test_helper"
 # Kuma's push URL shape (ADR 0012): /api/push/<token>?status=up|down&msg=…&ping=…
 class PushesControllerTest < ActionDispatch::IntegrationTest
   setup do
-    # The limiter's counts live in the process and outlast a test; other tests
-    # push with the same token.
-    PushesController::RATE_LIMITS.clear
     @token, digest = push_token
     @source = monitor_source("monitors.yml" => { "nas-backup" => { "push" => digest, "interval" => 3600 } })
     @source.sync!
