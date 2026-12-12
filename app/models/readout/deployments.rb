@@ -1,7 +1,7 @@
 # The stacks page (dkam/pedant#16, ADR 0048): what git says each host should
 # run (Deployments::Desired) beside what it runs (Deployments::Running), by
-# host, by source or by image. A deployments tool over MCP reads the same thing
-# (#16, step 4). The front page's list of stacks and their monitors is
+# host, by source or by image. list_stacks over MCP reads the same thing (#16,
+# step 4; ADR 0049). The front page's list of stacks and their monitors is
 # Readout::Stacks.
 class Readout::Deployments
   # running is nil if nothing reports on the host. declared is false if no
@@ -85,7 +85,58 @@ class Readout::Deployments
   # Whether any host reports, so the page can say how to make one.
   def reporters? = @running.hosts.any?
 
+  # list_stacks over MCP (ADR 0049): the page by host, every field named. A
+  # container carries what its reporter picked out (ADR 0046), and no more.
+  def to_h(host: nil)
+    shown = host ? [ hosts.find { |candidate| candidate.name == host } || raise(Readout::NotFound, no_host(host)) ] : hosts
+    {
+      sources: reads.map do |read|
+        { name: read.source.name, commit_sha: read.commit_sha, synced_at: Readout.iso(read.source.synced_at),
+          dirty: read.source.dirty, note: read.note, undeployed: undeployed(read.source) }
+      end,
+      problems: problems,
+      hosts: shown.map { |shown_host| host_to_h(shown_host) }
+    }
+  end
+
   private
+    def no_host(name)
+      "No source declares a stack on #{name.inspect}, and nothing reports on it. Hosts: #{hosts.map(&:name).join(", ").presence || "none"}."
+    end
+
+    def host_to_h(host)
+      {
+        name: host.name,
+        has_deploy_file: host.declared,
+        has_reporter: !host.running.nil?,
+        reporting: host.reporting?,
+        reported_at: Readout.iso(host.running&.reported_at),
+        architecture: host.running&.architecture,
+        stacks: host.stacks.map do |stack|
+          { name: stack.name, source: stack.source.name, deploy_file: stack.declared.file, working_dir: stack.working_dir,
+            started_by_hand: stack.by_hand, notes: stack.notes, services: stack.services.map { |service| service_to_h(service) } }
+        end,
+        undeclared: host.undeclared.map do |project, containers|
+          { project: project, containers: containers.map { |container| container_to_h(container) } }
+        end
+      }
+    end
+
+    def service_to_h(service)
+      { name: service.name, status: service.status.to_s, git_image: service.image,
+        git_image_as_written: service.image ? !service.resolved : nil,
+        containers: service.containers.map { |container| container_to_h(container) } }
+    end
+
+    def container_to_h(container)
+      {
+        name: container.name, image: container.reference, digests: container.digests,
+        state: container.state, status: container.status, created_at: Readout.iso(container.created_at),
+        version: container.version, revision: container.revision,
+        deployment: container.deployment, deployed_sha: container.deployed_sha, deployed_from: container.deployed_from
+      }
+    end
+
     def host(name, declared, running)
       stacks = declared&.stacks.to_a
       containers = running&.current? ? running.containers : []

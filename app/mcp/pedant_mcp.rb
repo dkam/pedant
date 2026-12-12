@@ -16,7 +16,7 @@ module PedantMcp
       name: "pedant",
       title: "Pedant",
       version: Pedant::VERSION,
-      tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, About ],
+      tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, ListStacks, About ],
       configuration: MCP::Configuration.new(exception_reporter: method(:report_exception)),
       instructions: <<~TEXT
         Pedant watches a fleet's services: HTTP, TCP and certificate (tls)
@@ -42,6 +42,9 @@ module PedantMcp
         was sent, and whether each channel delivered it.
         list_sources shows the repos the monitors come from, and how each one's
         last sync went: for a monitor that's missing, or a repo with none.
+        list_stacks shows what git says each host should run beside what it
+        runs, as each host's fleet reporter says: which image, which version,
+        whether doco-cd started it, and what runs that git doesn't declare.
         about says which Pedant this is and what it runs on, down to each gem's
         version, for checking an advisory against it.
 
@@ -50,8 +53,10 @@ module PedantMcp
     )
   end
 
+  # Compact: indenting list_stacks' answer for the fleet made it two thirds
+  # longer (ADR 0049).
   def ok(payload)
-    MCP::Tool::Response.new([ { type: "text", text: JSON.pretty_generate(payload) } ])
+    MCP::Tool::Response.new([ { type: "text", text: JSON.generate(payload) } ])
   end
 
   def error(message)

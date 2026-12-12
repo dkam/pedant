@@ -227,3 +227,8 @@ without Gitea access. The issue remains the place for discussion.
   renames the deployments page to Stacks, and groups it by host, source or
   image. It settles the words: source, stack, host, deployment. There's no
   "product" above a stack, because the repo already says it.
+- [`decisions/0049-list-stacks-over-mcp.md`](decisions/0049-list-stacks-over-mcp.md)
+  adds a seventh MCP tool, `list_stacks`: the stacks page by host, over MCP.
+  For each host, its stacks' services with the image git names and the status
+  the page shows, and what runs that nothing declares. Each container gives
+  only what its fleet reporter picked out.

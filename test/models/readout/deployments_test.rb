@@ -201,4 +201,58 @@ class Readout::DeploymentsTest < ActiveSupport::TestCase
     assert_equal [ "v2.11.2" ], labelled["caddy"]
     assert_empty labelled["web"]
   end
+
+  # --- list_stacks over MCP (ADR 0049) ----------------------------------------
+
+  test "to_h names each field, host by host" do
+    digest = "ghcr.io/dkam/app@sha256:#{"a" * 64}"
+    host_reports "misc01", [ container("app", "web", APP, version: "2.0.1", digests: [ digest ]),
+      container("other", "x", "x:1", deployment: nil, deployed_sha: nil) ]
+    hash = Readout::Deployments.new.to_h
+    host = hash[:hosts].sole
+
+    assert_equal({ name: "misc01", has_deploy_file: true, has_reporter: true, reporting: true, architecture: "amd64" },
+      host.slice(:name, :has_deploy_file, :has_reporter, :reporting, :architecture))
+    stack = host[:stacks].sole
+    assert_equal({ name: "app", source: "booko-services", deploy_file: ".doco-cd.misc01.yml", working_dir: "app", started_by_hand: false, notes: [] },
+      stack.except(:services))
+
+    web, db = stack[:services].partition { |service| service[:name] == "web" }.map(&:sole)
+    assert_equal({ name: "web", status: "running", git_image: APP, git_image_as_written: false }, web.except(:containers))
+    assert_equal({ name: "app-web-1", image: APP, digests: [ digest ], state: "running", status: "Up 2 days", version: "2.0.1",
+      revision: nil, deployment: "app", deployed_sha: "5bd73e6aaaa", deployed_from: nil }, web[:containers].sole.except(:created_at))
+    assert_equal({ name: "db", status: "missing", git_image: "postgres:18", git_image_as_written: false, containers: [] }, db)
+
+    assert_equal [ "other" ], host[:undeclared].map { |project| project[:project] }
+    assert_equal({ name: "other-x-1", deployment: nil }, host[:undeclared].sole[:containers].sole.slice(:name, :deployment))
+
+    source = hash[:sources].find { |read| read[:name] == "booko-services" }
+    assert_equal({ name: "booko-services", dirty: false, note: nil, undeployed: [] }, source.slice(:name, :dirty, :note, :undeployed))
+    assert_match(/\A\h{40}\z/, source[:commit_sha])
+  end
+
+  test "to_h is one host when asked, and names the hosts there are for one there isn't" do
+    git_source({ ".doco-cd.hetz01.yml" => "name: other\nworking_dir: other\n", "other/compose.yaml" => compose_file(web: "x:1") }, "other")
+
+    assert_equal [ "hetz01" ], Readout::Deployments.new.to_h(host: "hetz01")[:hosts].map { |host| host[:name] }
+    error = assert_raises(Readout::NotFound) { Readout::Deployments.new.to_h(host: "nope") }
+    assert_match "Hosts: hetz01, misc01", error.message
+  end
+
+  test "to_h of a host that has gone quiet lists nothing it last ran" do
+    host_reports "misc01", [ container("app", "web", APP), container("other", "x", "x:1") ], at: 1.hour.ago
+    host = Readout::Deployments.new.to_h[:hosts].sole
+
+    assert_equal({ has_reporter: true, reporting: false }, host.slice(:has_reporter, :reporting))
+    assert_equal [ "unknown" ], host[:stacks].sole[:services].map { |service| service[:status] }.uniq
+    assert_empty host[:stacks].sole[:services].flat_map { |service| service[:containers] }
+    assert_empty host[:undeclared]
+  end
+
+  test "to_h says when nothing reports on a host" do
+    host = Readout::Deployments.new.to_h[:hosts].sole
+
+    assert_equal({ has_reporter: false, reporting: false, reported_at: nil, architecture: nil },
+      host.slice(:has_reporter, :reporting, :reported_at, :architecture))
+  end
 end
