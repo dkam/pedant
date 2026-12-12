@@ -133,11 +133,11 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_equal Pedant::VERSION, tool_json.dig("pedant", "version")
   end
 
-  test "tools/list offers the six tools, each marked read-only" do
+  test "tools/list offers the seven tools, each marked read-only" do
     rpc "tools/list"
 
     tools = result.fetch("tools")
-    assert_equal %w[ about list_monitors list_sources monitor_history push_monitors recent_alerts ], tools.map { |tool| tool["name"] }.sort
+    assert_equal %w[ about list_monitors list_sources list_stacks monitor_history push_monitors recent_alerts ], tools.map { |tool| tool["name"] }.sort
     tools.each do |tool|
       assert_equal true, tool.dig("annotations", "readOnlyHint"), tool["name"]
       assert_equal false, tool.dig("annotations", "destructiveHint"), tool["name"]
@@ -245,6 +245,9 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
   # --- What never comes back -------------------------------------------------
 
   test "no secret appears in any answer" do
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(web: "ghcr.io/dkam/app:v2"))
+    host_reports "misc01", [ container("app", "web", "ghcr.io/dkam/app:v2"), container("other", "x", "x:1") ]
+    reporter_token, reporter_digest = push_token("the token for misc01")
     answers = []
     rpc "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }
     answers << response.body
@@ -259,7 +262,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       [ "push_monitors", { monitor: "nas-disk" } ],
       [ "recent_alerts", {} ],
       [ "recent_alerts", { monitor: "splat" } ],
-      [ "list_sources", {} ]
+      [ "list_sources", {} ],
+      [ "list_stacks", {} ]
     ].each do |name, arguments|
       call_tool name, **arguments
       assert_not result["isError"], "#{name} #{arguments}: #{tool_text}"
@@ -277,6 +281,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       "the owner's email" => "dan@example.com",
       "the push token" => @push_token,
       "the push token's digest" => @push_digest.delete_prefix("sha256:"),
+      "the fleet reporter's token" => reporter_token,
+      "the fleet reporter's token's digest" => reporter_digest.delete_prefix("sha256:"),
       "the API token" => @token,
       "the API token's digest" => ApiToken.sole.token_digest
     }
