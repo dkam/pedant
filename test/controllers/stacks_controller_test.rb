@@ -25,7 +25,8 @@ class StacksControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "header a[href=?]", stacks_path
-    assert_select "[data-source-name=booko-services] code", source.commit_sha.first(7)
+    assert_select "[data-sources] h2 a[href=?]", settings_path(anchor: "sources")
+    assert_select "[data-sources] [data-source-name=booko-services] code", source.commit_sha.first(7)
     assert_select "[data-source-name=booko-services]", /local changes, which aren't read/
     assert_select "[data-host=misc01] [data-stack=redis-booko]", /misc01\/redis-booko/
     assert_select "[data-host=misc01] [data-stack=redis-booko] [data-service=redis] code[title=?]", REDIS, text: "redis:7.4.10-alpine@sha256:e7723ff73d96…"

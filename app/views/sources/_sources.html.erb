@@ -1,9 +1,13 @@
 <section id="sources" data-section="sources" class="settings-section">
   <div>
-    <h2 class="text-lg font-semibold">Monitor sources</h2>
+    <h2 class="text-lg font-semibold">Sources</h2>
     <p class="mt-1 text-sm text-soft">
-      Your stacks repos. Every minute, Pedant fetches each one and reads <code class="font-mono">monitors.yml</code>
-      at the top and in each stack's folder.
+      The git repos your stacks are in. Every minute, Pedant fetches each one and reads
+      <code class="font-mono">monitors.yml</code> at the top and in each stack's folder, and the
+      <code class="font-mono">.doco-cd.&lt;host&gt;.yml</code> deploy files at the top.
+    </p>
+    <p class="mt-2 text-sm text-soft">
+      Name each one for whose stacks it holds, such as Booko. The stacks page lists them by that name.
     </p>
     <p class="mt-2 text-sm text-soft">
       For an ssh URL, Pedant makes a deploy key. Add it to the repo, read-only, and the next sync fetches.

@@ -24,13 +24,19 @@
 
 <%# By source, each one's commit is under its own heading. %>
 <% if @readout.reads.any? && @grouping != "source" %>
-  <ul class="mt-4 space-y-1 text-sm">
-    <% @readout.reads.each do |read| %>
-      <li data-source-name="<%= read.source.name %>">
-        <span class="font-medium"><%= read.source.name %></span> <%= render "stacks/read", read: read %>
-      </li>
-    <% end %>
-  </ul>
+  <section data-sources class="mt-4 text-sm">
+    <h2 class="text-xs uppercase tracking-wide text-faint">
+      Sources · the repos these are read from, named in
+      <%= link_to "Settings", settings_path(anchor: "sources"), class: "underline hover:text-ink" %>
+    </h2>
+    <ul class="mt-1 space-y-1">
+      <% @readout.reads.each do |read| %>
+        <li data-source-name="<%= read.source.name %>">
+          <span class="font-medium"><%= read.source.name %></span> <%= render "stacks/read", read: read %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
 <% end %>
 
 <% if @readout.problems.any? %>
@@ -46,7 +52,7 @@
   <div class="mt-8 rounded-lg border border-rule bg-surface p-6 text-sm text-soft">
     No source declares a stack yet. doco-cd deploys a host's stacks from a
     <code class="font-mono">.doco-cd.&lt;host&gt;.yml</code> at the top of a repo, and Pedant reads the same file from each of its
-    <%= link_to "sources", settings_path, class: "underline" %>.
+    <%= link_to "sources", settings_path(anchor: "sources"), class: "underline" %>.
   </div>
 <% else %>
   <%= render "stacks/by_#{@grouping}", readout: @readout %>
