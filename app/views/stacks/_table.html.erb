@@ -30,7 +30,7 @@
                 <% stack.services.each do |service| %>
                   <li data-service="<%= service.name %>" data-status="<%= service.status %>">
                     <div class="flex items-baseline justify-between gap-4">
-                      <span class="min-w-0 wrap-anywhere"><span class="text-soft"><%= service.name %></span> <% if service.image.nil? && service.containers.any? %><%= short_reference(running_image(service.containers.first)) %><% else %><%= image_reference(service) %><% end %></span>
+                      <span class="min-w-0 wrap-anywhere"><span class="text-soft"><%= service.name %></span> <% if service.image.nil? && service.containers.any? %><%= short_reference(running_image(service.containers.first)) %><% else %><%= image_reference(service) %><% end %> <%= image_update(service.containers) %></span>
                       <span class="max-w-1/2 shrink-0 text-right"><%= service_status(service) %></span>
                     </div>
                     <% if service.status == :differs %><p class="text-xs text-warn"><%= well_actually(stack.host, service) %></p><% end %>

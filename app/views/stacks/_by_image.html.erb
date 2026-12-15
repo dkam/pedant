@@ -29,7 +29,7 @@
                       <div class="flex items-baseline justify-between gap-4">
                         <span class="min-w-0 wrap-anywhere" title="<%= use.reference %>">
                           <%= use.host %> <% if use.stack %><span class="font-medium"><%= use.stack %></span><% end %>
-                          <span class="text-soft"><%= use.service.name %></span> <%= labelled_version(use) %>
+                          <span class="text-soft"><%= use.service.name %></span> <%= labelled_version(use) %> <%= image_update(use.service.containers) %>
                         </span>
                         <span class="max-w-1/2 shrink-0 text-right"><%= use_status(use) %></span>
                       </div>

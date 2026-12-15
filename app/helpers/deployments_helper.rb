@@ -48,6 +48,22 @@ module DeploymentsHelper
     tag.span(container.status || container.state, class: "#{container.running? ? "text-soft" : "text-warn"} text-xs")
   end
 
+  # What's newer than what these containers run (Readout::Updates, ADR 0051).
+  # Blue for a newer release and grey for a newer major version, which is often
+  # one to stay off. Never orange or red: those say that something is wrong.
+  # Nothing for an image that's current.
+  def image_update(containers)
+    update = image_updates.for(containers) or return
+    note = ->(words, colour, title) { tag.span(words, class: "#{colour} whitespace-nowrap", title: title) }
+    notes = [
+      (note.("#{update.release} is out", "text-info", update.release.tag) if update.release),
+      (note.(update.release ? "#{update.major} too" : "#{update.major} is out", "text-faint", "#{update.major.tag}, a later major version") if update.major),
+      (note.("rebuilt since", "text-info", "#{update.rebuilt} now points to another image") if update.rebuilt),
+      (note.("can't tell if it's current", "text-faint", update.unknown) if update.unknown)
+    ].compact
+    tag.span(safe_join(notes, " · "), data: { update: true }, class: "text-xs") if notes.any?
+  end
+
   # A use's status in the list of images, where what nothing reports on is there
   # because git says so.
   def use_status(use)
@@ -87,6 +103,9 @@ module DeploymentsHelper
   def deployed_commits(stack)
     stack.services.flat_map(&:containers).filter_map(&:deployed_sha).uniq
   end
+
+  # Read once for a page.
+  def image_updates = @image_updates ||= Readout::Updates.new
 
   def folder(working_dir) = working_dir == "." ? "the top of the repo" : "#{working_dir}/"
 end

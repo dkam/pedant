@@ -20,7 +20,7 @@
               <ul class="space-y-1">
                 <% containers.each do |container| %>
                   <li data-container="<%= container.name %>" class="flex items-baseline justify-between gap-4">
-                    <span class="min-w-0 wrap-anywhere"><span class="text-soft"><%= container.service || container.name %></span> <%= short_reference(running_image(container)) %></span>
+                    <span class="min-w-0 wrap-anywhere"><span class="text-soft"><%= container.service || container.name %></span> <%= short_reference(running_image(container)) %> <%= image_update([ container ]) %></span>
                     <span class="max-w-1/2 shrink-0 text-right"><%= container_status(container) %></span>
                   </li>
                 <% end %>

@@ -67,8 +67,13 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
       container("spool", "caddy", "caddy:2-alpine", version: "v2.11.4")
     ]
     sign_in_with_password
+    old = "sha256:#{"a" * 64}"
+    HostReport.sole.then { |report| report.update!(containers: report.containers.map { |fields| fields.merge("digests" => [ "x@#{old}" ]) }) }
+    ImageTag.create!(repository: "ghcr.io/dkam/spool", tag: "v0.11.5", digest: old, newest_tag: "v0.13.0", checked_at: Time.current, attempted_at: Time.current)
 
     get monitor_url(source.monitors.find_by!(key: "spool"))
+
+    assert_select "[data-image='ghcr.io/dkam/spool'] [data-update]", "v0.13.0 is out"
 
     assert_select "dl [data-stack=spool]", 1
     assert_select "[data-stack=spool] a[href=?]", "/stacks#hetz01-spool", "spool on hetz01"

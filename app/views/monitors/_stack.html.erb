@@ -11,6 +11,7 @@
               <% if use.repository %><%= File.basename(use.repository) %> <span data-version class="font-mono font-medium"><%= use.version %></span><% else %><span class="text-faint">No image name</span><% end %>
               <%= labelled_version(use) %>
               <span class="text-xs text-faint"><%= use.service.name %></span>
+              <%= image_update(use.service.containers) %>
             </span>
             <span class="max-w-1/2 shrink-0 text-right"><%= use_status(use) %></span>
           </div>
