@@ -232,3 +232,7 @@ without Gitea access. The issue remains the place for discussion.
   For each host, its stacks' services with the image git names and the status
   the page shows, and what runs that nothing declares. Each container gives
   only what its fleet reporter picked out.
+- [`decisions/0050-a-monitors-page-shows-its-stack.md`](decisions/0050-a-monitors-page-shows-its-stack.md)
+  puts a monitor's stack on its page, with the version of each image that runs
+  and where that isn't what git says. The stack is the folder the monitor's
+  file is in, so one in the file at the top of a repo shows none.

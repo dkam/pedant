@@ -20,9 +20,11 @@ class Readout::Stacks
     def top? = folder == "."
   end
 
-  # A stack as a source's deploy files declare it. Plain values, so it can be
-  # cached.
-  Deployed = Data.define(:source_id, :folder, :host, :name, :images)
+  # A stack as a source's deploy files declare it, with its services as
+  # Deployments::Desired read them. Plain values, so it can be cached.
+  Deployed = Data.define(:source_id, :folder, :host, :name, :services, :notes) do
+    def images = services.filter_map(&:image).uniq
+  end
 
   delegate :counts, :hidden, :flaps, :shown_state, to: :@readout
 
@@ -46,6 +48,10 @@ class Readout::Stacks
 
   # The stack a monitor is in.
   def stack_of(monitor) = stacks_by_key.fetch(key_of(monitor))
+
+  # The deploy entries for the folder a monitor is in: one for each host it's
+  # deployed to, and none if doco-cd doesn't deploy it.
+  def deployed_with(monitor) = deployed_at.fetch(key_of(monitor), [])
 
   private
     def stacks
@@ -118,7 +124,7 @@ class Readout::Stacks
       desired = Deployments::Desired.new(sources.values.sort_by(&:name))
       stacks = desired.hosts.flat_map(&:stacks).map do |stack|
         Deployed.new(source_id: stack.source.id, folder: stack.working_dir, host: stack.host, name: stack.name,
-          images: stack.services.filter_map(&:image).uniq)
+          services: stack.services, notes: stack.notes)
       end
       [ stacks, desired.reads.none? { |read| read.commit_sha && read.note } ]
     end

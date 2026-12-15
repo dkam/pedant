@@ -83,6 +83,7 @@ class Readout::StacksTest < ActiveSupport::TestCase
       File.write(File.join(source.path, "app/compose.yaml"), compose_file(app: "example/app:2"))
       git_commit_all(source.path)
       no_git { assert_equal [ "example/app:1" ], stacks.sole.images }
+      no_git { assert_equal [ "example/app:1" ], Readout::Stacks.new.deployed_with(Uptime::Monitor.new(source: source, defined_in: "app/monitors.yml")).sole.images }
 
       source.sync!
       assert_equal [ "example/app:2" ], stacks.sole.images
