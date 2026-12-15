@@ -82,6 +82,14 @@ class Readout::Deployments
       .sort_by { |image| image.repository ? [ 0, File.basename(image.repository), image.repository ] : [ 1, "", "" ] }
   end
 
+  # What one stack uses, without reading the rest from git. declared is what
+  # git says of it: a host, name, services and notes, which a monitor's page has
+  # from Readout::Stacks (ADR 0050).
+  def uses_in(declared)
+    running = @running.host(declared.host)
+    uses_of(stack(declared, running), running)
+  end
+
   # Whether any host reports, so the page can say how to make one.
   def reporters? = @running.hosts.any?
 
@@ -139,17 +147,20 @@ class Readout::Deployments
 
     def host(name, declared, running)
       stacks = declared&.stacks.to_a
-      containers = running&.current? ? running.containers : []
       projects = stacks.map(&:name)
       Host.new(
         name: name, declared: declared.present?, running: running,
-        stacks: stacks.map { |stack| stack(stack, running, containers.select { |container| container.project == stack.name }) },
-        undeclared: containers.reject { |container| projects.include?(container.project) }
+        stacks: stacks.map { |stack| stack(stack, running) },
+        undeclared: containers_on(running).reject { |container| projects.include?(container.project) }
           .sort_by(&:name).group_by(&:project).sort_by { |project, _containers| [ project ? 0 : 1, project.to_s ] }.to_h
       )
     end
 
-    def stack(declared, running, containers)
+    # None from a host that has gone quiet: it doesn't say what runs now.
+    def containers_on(running) = running&.current? ? running.containers : []
+
+    def stack(declared, running)
+      containers = containers_on(running).select { |container| container.project == declared.name }
       by_service = containers.group_by(&:service)
       services = declared.services.map do |service|
         found = by_service.delete(service.name).to_a
@@ -165,7 +176,7 @@ class Readout::Deployments
 
     def uses
       hosts.flat_map do |host|
-        declared = host.stacks.flat_map { |stack| stack.services.flat_map { |service| uses_by(service, stack, host) } }
+        declared = host.stacks.flat_map { |stack| uses_of(stack, host.running) }
         undeclared = host.undeclared.values.flatten.map do |container|
           service = Service.new(name: container.service || container.name, image: nil, resolved: true, containers: [ container ], status: :unlisted)
           Use.new(host: host.name, stack: container.project, service: service, reference: container.reference)
@@ -174,14 +185,16 @@ class Readout::Deployments
       end
     end
 
+    def uses_of(stack, running) = stack.services.flat_map { |service| uses_by(service, stack, running) }
+
     # Usually one. More if its containers don't all run the same image, and
     # then each has its own status.
-    def uses_by(service, stack, host)
-      return [ Use.new(host: host.name, stack: stack.name, service: service, reference: service.image) ] if service.containers.empty?
+    def uses_by(service, stack, running)
+      return [ Use.new(host: stack.host, stack: stack.name, service: service, reference: service.image) ] if service.containers.empty?
 
       service.containers.group_by(&:reference).map do |reference, containers|
-        status = service.status == :differs ? status(service, host.running, containers) : service.status
-        Use.new(host: host.name, stack: stack.name, service: service.with(containers: containers, status: status), reference: reference)
+        status = service.status == :differs ? status(service, running, containers) : service.status
+        Use.new(host: stack.host, stack: stack.name, service: service.with(containers: containers, status: status), reference: reference)
       end
     end
 

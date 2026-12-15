@@ -73,6 +73,10 @@ module DeploymentsHelper
     end
   end
 
+  # Where a stack is on the stacks page, for a link to it. An id can hold
+  # anything but spaces.
+  def stack_anchor(stack) = "#{stack.host}-#{stack.name}".tr(" ", "-")
+
   # The commits doco-cd deployed a stack's containers from: usually one.
   def deployed_commits(stack)
     stack.services.flat_map(&:containers).filter_map(&:deployed_sha).uniq

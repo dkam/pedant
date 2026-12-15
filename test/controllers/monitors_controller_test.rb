@@ -56,6 +56,48 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "monitors.yml"
   end
 
+  test "a monitor's page shows the version its stack runs, and where that isn't what git says" do
+    source = git_source({
+      ".doco-cd.hetz01.yml" => "name: spool\nworking_dir: hetz01/spool\n",
+      "hetz01/spool/compose.yaml" => compose_file(web: "ghcr.io/dkam/spool:v0.11.7", worker: "ghcr.io/dkam/spool:v0.11.7", caddy: "caddy:2-alpine"),
+      "hetz01/spool/monitors.yml" => { "monitors" => { "spool" => { "http" => "http://spool.local/up" } } }.to_yaml
+    })
+    host_reports "hetz01", [
+      container("spool", "web", "ghcr.io/dkam/spool:v0.11.5", version: "0.11.5"), container("spool", "worker", "ghcr.io/dkam/spool:v0.11.5", version: "0.11.5"),
+      container("spool", "caddy", "caddy:2-alpine", version: "v2.11.4")
+    ]
+    sign_in_with_password
+
+    get monitor_url(source.monitors.find_by!(key: "spool"))
+
+    assert_select "dl [data-stack=spool]", 1
+    assert_select "[data-stack=spool] a[href=?]", "/stacks#hetz01-spool", "spool on hetz01"
+    assert_select "[data-image='ghcr.io/dkam/spool'][data-status=differs]", 1 do
+      assert_select "[data-version]", "v0.11.5"
+      assert_select "p", "Well, actually, hetz01 is running spool v0.11.5, and git says spool v0.11.7."
+    end
+    assert_select "[data-image='docker.io/library/caddy'][data-status=running]", /2-alpine\s+labelled v2.11.4\s+caddy/
+
+    get stacks_url
+    assert_select "tr#hetz01-spool"
+  end
+
+  test "a monitor that's in no stack shows none, and an error reading the deploy files leaves its page up" do
+    sign_in_with_password
+
+    get monitor_url(@splat)
+    assert_response :success
+    assert_select "[data-stack]", 0
+
+    original = Deployments::Desired.instance_method(:hosts)
+    Deployments::Desired.define_method(:hosts) { raise "can't read the deploy files" }
+    assert_error_reported(RuntimeError) { get monitor_url(@splat) }
+    assert_response :success
+    assert_select "h1", /Splat/
+  ensure
+    Deployments::Desired.define_method(:hosts, original) if original
+  end
+
   test "a push monitor shows when it last pushed and how to push, never a token" do
     token, digest = push_token
     monitor = monitor_source({ "monitors.yml" => { "nas-backup" => { "name" => "NAS backup", "push" => digest, "interval" => 86_400 } } }, "other").tap(&:sync!).monitors.sole
