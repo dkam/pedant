@@ -185,9 +185,45 @@ class StacksControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-image='docker.io/library/redis']" do
       assert_select "td", /2 versions/
       assert_select "[data-version='7.4.10-alpine'] [data-use='misc01 app redis']", /running for 2 days/
-      assert_select "[data-version='8'] [data-use='misc01 cache redis']", /labelled 8.4.1\s+Up 2 days/
+      assert_select "[data-version='8'] [data-use='misc01 cache redis']", /labelled 8.4.1\s.*Up 2 days/m
     end
     assert_select "[data-image='ghcr.io/dkam/app'] [data-version=v1] [data-use='misc01 app web'] p", "Well, actually, misc01 is running app v1, and git says app v2."
+  end
+
+  test "what's newer than what runs is beside it however the page is grouped: blue, or grey for a later major version" do
+    sign_in_with_password
+    old, new = "sha256:#{"a" * 64}", "sha256:#{"b" * 64}"
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(web: "matomo:5.3.2-apache", db: "mysql:8.4.13", proxy: "caddy:2-alpine", built: "app-built"))
+    host_reports "misc01", [
+      container("app", "web", "matomo:5.3.2-apache", digests: [ "matomo@#{old}" ]), container("app", "db", "mysql:8.4.13", digests: [ "mysql@#{old}" ]),
+      container("app", "proxy", "caddy:2-alpine", digests: [ "caddy@#{old}" ]), container("app", "built", "app-built"),
+      container("hand", "redis", "redis:8.12.2", digests: [ "redis@#{old}" ]), container("hand", "cache", "redis:8.6.3", digests: [ "redis@#{old}" ])
+    ]
+    now = { checked_at: Time.current, attempted_at: Time.current }
+    ImageTag.create!(repository: "docker.io/library/matomo", tag: "5.3.2-apache", digest: old, newest_tag: "5.14.3-apache", newest_major_tag: "6.0.0-apache", **now)
+    ImageTag.create!(repository: "docker.io/library/mysql", tag: "8.4.13", digest: old, newest_tag: "8.4.13", newest_major_tag: "26.10.0", **now)
+    ImageTag.create!(repository: "docker.io/library/caddy", tag: "2-alpine", digest: new, **now)
+    ImageTag.create!(repository: "docker.io/library/redis", tag: "8.12.2", digest: old, newest_tag: "8.12.2", **now)
+    ImageTag.create!(repository: "docker.io/library/redis", tag: "8.6.3", digest: old, newest_tag: "8.12.2", **now)
+
+    get stacks_url
+
+    assert_select "[data-service=web] [data-update]", "5.14.3 is out · 6.0.0 too"
+    assert_select "[data-service=web] [data-update] .text-info[title='5.14.3-apache']", "5.14.3 is out"
+    assert_select "[data-service=web] [data-update] .text-faint", "6.0.0 too"
+    assert_select "[data-service=db] [data-update] .text-faint", "26.10.0 is out"
+    assert_select "[data-service=proxy] [data-update] .text-info", "rebuilt since"
+    assert_select "[data-service=built] [data-update] .text-faint[title^='It was built on its host']", "can't tell if it's current"
+    assert_select "[data-container=hand-cache-1] [data-update]", "8.12.2 is out"
+    assert_select "[data-container=hand-redis-1] [data-update]", 0
+    assert_select "[data-update] .text-warn, [data-update] .text-bad", 0
+
+    get stacks_url(by: "source")
+    assert_select "[data-service=web] [data-update]", "5.14.3 is out · 6.0.0 too"
+
+    get stacks_url(by: "image")
+    assert_select "[data-use='misc01 app web'] [data-update]", "5.14.3 is out · 6.0.0 too"
+    assert_select "[data-use='misc01 hand redis'] [data-update]", 0
   end
 
   test "by image with nothing reporting, what git says is shown as that" do

@@ -236,3 +236,8 @@ without Gitea access. The issue remains the place for discussion.
   puts a monitor's stack on its page, with the version of each image that runs
   and where that isn't what git says. The stack is the folder the monitor's
   file is in, so one in the file at the top of a repo shows none.
+- [`decisions/0051-newer-images.md`](decisions/0051-newer-images.md)
+  has Pedant ask each registry, once a day, what's newer than each image that
+  runs: a newer release, or a rebuild under the same tag. It's beside the
+  version on the stacks and monitor pages, in blue, since it isn't a fault.
+  "Can't tell" is always said, and nothing alerts.

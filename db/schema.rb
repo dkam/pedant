@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_180000) do
   create_table "alert_channels", force: :cascade do |t|
     t.string "type", null: false
     t.boolean "enabled", default: true, null: false
@@ -61,6 +61,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["monitor_id"], name: "index_host_reports_on_monitor_id", unique: true
+  end
+
+  create_table "image_tags", force: :cascade do |t|
+    t.string "repository", null: false
+    t.string "tag", null: false
+    t.string "digest"
+    t.string "newest_tag"
+    t.string "newest_major_tag"
+    t.datetime "checked_at"
+    t.datetime "attempted_at"
+    t.string "check_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["repository", "tag"], name: "index_image_tags_on_repository_and_tag", unique: true
   end
 
   create_table "oidc_providers", force: :cascade do |t|
