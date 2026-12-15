@@ -95,7 +95,7 @@ module MonitorFiles
   # One of a host report's containers, deployed by doco-cd unless told otherwise.
   def container(project, service, image, **fields)
     { "name" => "#{project}-#{service}-1", "project" => project, "service" => service, "image" => image, "state" => "running",
-      "status" => "Up 2 days", "created_at" => 2.days.ago.to_i, "deployment" => project, "deployed_sha" => "5bd73e6aaaa" }.merge(fields.transform_keys(&:to_s))
+      "status" => "Up 2 days", "created_at" => 9.days.ago.to_i, "deployment" => project, "deployed_sha" => "5bd73e6aaaa" }.merge(fields.transform_keys(&:to_s))
   end
 
   # A compose file running these images: { service => image }.
