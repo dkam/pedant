@@ -27,15 +27,21 @@ module DeploymentsHelper
 
   def running_image(container) = container.reference || "an unnamed image"
 
-  # "stopped: Exited (1) 3 minutes ago", "running for 17 days".
+  # "stopped: Exited (1) 3 minutes ago", "running for 17 days". How long is
+  # Docker's word for it: a container that restarts, as they all do with their
+  # host, keeps the time it was created.
   def service_status(service)
     words, colour = SERVICE_STATUSES.fetch(service.status) { return }
     stopped = service.containers.reject(&:running?)
     words = "#{words}: #{stopped.map { |container| container.status || container.state }.uniq.to_sentence}" if service.status == :stopped
-    since = service.containers.filter_map(&:created_at).max
-    words = "#{words} for #{time_ago_in_words(since)}" if service.status == :running && since
-    tag.span(words, class: "#{colour} text-xs", title: ("Started #{since.utc.iso8601}" if since))
+    up = service.containers.filter_map { |container| time_up(container) }.uniq if service.status == :running
+    words = "#{words} for #{up.to_sentence}" if up.present?
+    created = service.containers.filter_map(&:created_at).max
+    tag.span(words, class: "#{colour} text-xs", title: ("Created #{created.utc.iso8601}" if created))
   end
+
+  # "Up About a minute (healthy)" as "about a minute". Nil if Docker doesn't say.
+  def time_up(container) = container.status.to_s[/\AUp (.+?)(?: \([^)]*\))?\z/, 1]&.sub(/\A[A-Z]/, &:downcase)
 
   # In Docker's words, for a container no deploy file declares.
   def container_status(container)

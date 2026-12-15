@@ -18,7 +18,7 @@ class Deployments::RunningTest < ActiveSupport::TestCase
     assert_predicate host, :current?
     container = host.containers.sole
     assert_equal [ "app", "web", "ghcr.io/dkam/app:v1", "1.0", [] ], [ container.project, container.service, container.image, container.version, container.digests ]
-    assert_in_delta 2.days.ago, container.created_at, 5
+    assert_in_delta 9.days.ago, container.created_at, 5
   end
 
   test "a host is current until its next report is missed" do
