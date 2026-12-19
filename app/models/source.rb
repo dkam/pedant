@@ -26,14 +26,18 @@ class Source < ApplicationRecord
     "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify value remind_every ],
     "tcp" => %w[ name interval timeout retries remind_every ],
     "tls" => %w[ name interval timeout retries remind_every warn_within down_within ],
-    "push" => %w[ name interval schedule timezone grace max_runtime value from reports remind_every ]
+    "push" => %w[ name interval schedule timezone grace max_runtime value from reports remind_every ],
+    # A reader judges another monitor's answer, so it has no interval or
+    # timeout of its own (ADR 0052).
+    "reads" => %w[ name retries expect_body expect_json value remind_every ]
   }.freeze
   DEFAULTS = {
     "http" => { "interval" => 60, "timeout" => 10, "retries" => 1, "expect_status" => "200-299", "tls_verify" => true, "remind_every" => 86_400 },
     "tcp" => { "interval" => 60, "timeout" => 10, "retries" => 1, "remind_every" => 86_400 },
     # A certificate changes slowly: hourly is plenty (ADR 0043).
     "tls" => { "interval" => 3600, "timeout" => 10, "retries" => 1, "remind_every" => 86_400, "warn_within" => 1_209_600, "down_within" => 604_800 },
-    "push" => { "grace" => 60, "remind_every" => 86_400 }
+    "push" => { "grace" => 60, "remind_every" => 86_400 },
+    "reads" => { "retries" => 1, "remind_every" => 86_400 }
   }.freeze
   MIN_INTERVAL = 20
   DIGEST = /\Asha256:[0-9a-f]{64}\z/
@@ -238,7 +242,34 @@ class Source < ApplicationRecord
         end
       end
 
+      # Once every file is read, since a reader's monitor may be in any of them.
+      reader_problems(entries, unreadable).each do |key, problem|
+        errors_found << "#{entries.delete(key).last}: #{key}: #{problem}"
+        unreadable[:keys] << key
+      end
+
       [ entries, pages, unreadable ]
+    end
+
+    # A reader reads an http monitor in this repo (ADR 0052): one this sync
+    # read, or one kept as it was because its entry or file couldn't be.
+    def reader_problems(entries, unreadable)
+      entries.filter_map do |key, (definition, _file)|
+        next unless definition[:kind] == "reads"
+
+        read = definition[:target]
+        kind = entries[read]&.first&.fetch(:kind) || kept_monitor(read, unreadable)&.kind
+        if kind.nil? then [ key, "reads #{read}, which isn't a monitor in this repo" ]
+        elsif kind != "http" then [ key, "reads #{read}, a #{kind} monitor: only an http monitor's answer can be read" ]
+        end
+      end
+    end
+
+    # An active monitor this sync leaves as it was, because its entry or its
+    # whole file couldn't be read.
+    def kept_monitor(key, unreadable)
+      monitor = monitors.active.find_by(key: key)
+      monitor if monitor && (unreadable[:keys].include?(key) || unreadable[:files].include?(monitor.defined_in))
     end
 
     # Why the checkout can't be read at all, if it can't. An empty directory
@@ -401,6 +432,7 @@ class Source < ApplicationRecord
       when "tcp" then tcp_problems(target, settings)
       when "tls" then tls_problems(target, settings)
       when "push" then push_problems(target, entry, settings)
+      when "reads" then reads_problems(target, settings)
       end
       problems << "remind_every must be a duration of at least 5 minutes, or never" unless settings["remind_every"].nil? || (settings["remind_every"].is_a?(Integer) && settings["remind_every"] >= 300)
 
@@ -420,6 +452,24 @@ class Source < ApplicationRecord
       problems.concat timing_problems(settings)
       problems << "expect_status must look like 200-299, 401" unless settings["expect_status"].to_s.match?(/\A\s*\d{3}(-\d{3})?(\s*,\s*\d{3}(-\d{3})?)*\s*\z/)
       problems << "tls_verify must be true or false" unless [ true, false ].include?(settings["tls_verify"])
+      problems + body_problems(settings)
+    end
+
+    # A reader (ADR 0052): the key of the monitor whose answer it reads, which
+    # #reader_problems checks once every file is read, and what it reads.
+    def reads_problems(target, settings)
+      problems = []
+      problems << "reads must be the key of an http monitor in this repo" unless target.match?(KEY)
+      problems.concat whole_numbers(settings, %w[ retries ])
+      if (settings.keys & %w[ expect_body expect_json value ]).empty?
+        problems << "a reader needs value:, expect_json: or expect_body:, to say what it reads in the answer"
+      end
+      problems + body_problems(settings)
+    end
+
+    # What an http monitor, or a reader, expects of an answer's body.
+    def body_problems(settings)
+      problems = []
       problems << "expect_body must be the text to find" if settings.key?("expect_body") && !(settings["expect_body"].is_a?(String) && settings["expect_body"].present?)
       problems.concat expect_json_problems(settings["expect_json"]) if settings.key?("expect_json")
       problems.concat http_value_problems(settings["value"]) if settings.key?("value")

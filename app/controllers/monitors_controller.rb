@@ -6,5 +6,6 @@ class MonitorsController < ApplicationController
     @state_changes = history.state_changes
     @chart_checks = history.chart_checks
     @stacks = Readout::MonitorStacks.new(@monitor).stacks
+    @read_monitor = @monitor.read_monitor
   end
 end

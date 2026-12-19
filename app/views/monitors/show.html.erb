@@ -5,7 +5,14 @@
   <h1 class="text-2xl font-semibold"><%= @monitor.name %></h1>
   <%= render "monitors/state", state: @monitor.retired? ? "retired" : @monitor.state %>
 </div>
-<p class="mt-1 text-sm text-soft <%= "font-mono" unless @monitor.push? %>"><%= monitor_target(@monitor) %></p>
+<% if @read_monitor %>
+  <p data-reads class="mt-1 text-sm text-soft">
+    Reads <%= link_to @read_monitor.name, monitor_path(@read_monitor), class: "underline hover:text-ink" %>'s answer
+    from <span class="font-mono"><%= @read_monitor.target %></span>
+  </p>
+<% else %>
+  <p class="mt-1 text-sm text-soft <%= "font-mono" unless @monitor.push? || @monitor.reads? %>"><%= monitor_target(@monitor) %></p>
+<% end %>
 
 <dl class="mt-6 grid grid-cols-2 gap-4 rounded-lg border border-rule bg-surface p-6 text-sm sm:grid-cols-4">
   <div><dt class="text-faint">Since</dt><dd><%= @monitor.state_changed_at ? time_ago_in_words(@monitor.state_changed_at) : "–" %></dd></div>
@@ -16,6 +23,8 @@
     <% else %>
       <div><dt class="text-faint">Missed after</dt><dd><%= seconds_in_words(@monitor.interval + @monitor.grace) %> of silence</dd></div>
     <% end %>
+  <% elsif @monitor.reads? %>
+    <div><dt class="text-faint">Read</dt><dd><%= @read_monitor ? "with each check of #{@read_monitor.name}, every #{@read_monitor.interval}s" : "with each check of #{@monitor.target}" %>, <%= pluralize(@monitor.retries, "retry") %></dd></div>
   <% else %>
     <div><dt class="text-faint">Every</dt><dd><%= @monitor.interval %>s, <%= @monitor.timeout %>s timeout, <%= pluralize(@monitor.retries, "retry") %></dd></div>
   <% end %>
@@ -75,7 +84,7 @@
   <% end %>
   <% if @monitor.push? %>
     <%= duration_chart @chart_checks.map(&:duration_ms) %>
-  <% else %>
+  <% elsif !@monitor.reads? %>
     <%= line_chart @chart_checks.map(&:latency_ms), kind: "latency", title: "Latency (ms)", format: ->(number) { "#{number} ms" } %>
   <% end %>
 </div>

@@ -59,7 +59,9 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   can have a forecast, such as free space reaching 0 within 3 days (ADR 0023,
   `Uptime::Forecast`); disk and inodes are pushed from a host-reporter stack.
   An http monitor can read a value from its answer, judged the same way (ADR
-  0047, `Uptime::Monitor::Value`).
+  0047, `Uptime::Monitor::Value`). A `reads:` monitor judges another http
+  monitor's answer without a request of its own, and is unknown while that
+  one gets none (ADR 0052, `Uptime::Monitor::Reads`).
   Pushes are taken only from the tailnet, or from the addresses in the
   monitor's `from:` (ADR 0027).
 - **Splat's check-ins:** splat keeps the Rails apps' own job check-ins. Pedant

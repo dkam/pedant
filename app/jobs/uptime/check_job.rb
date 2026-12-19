@@ -1,6 +1,6 @@
-# Runs one monitor's check and records it. A failure while Pedant itself can't
-# reach the world, or look a name up, is recorded as unknown, not down
-# (Uptime::Connectivity).
+# Runs one monitor's check and records it, then what its readers make of the
+# answer (ADR 0052). A failure while Pedant itself can't reach the world, or
+# look a name up, is recorded as unknown, not down (Uptime::Connectivity).
 # The dashboards refresh on the scheduler's next tick (Uptime::ScheduleChecksJob).
 class Uptime::CheckJob < ApplicationJob
   queue_as :checks
@@ -15,5 +15,6 @@ class Uptime::CheckJob < ApplicationJob
     end
 
     monitor.record(result)
+    monitor.record_readers(result)
   end
 end
