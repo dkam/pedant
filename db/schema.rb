@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_210000) do
   create_table "alert_channels", force: :cascade do |t|
     t.string "type", null: false
     t.boolean "enabled", default: true, null: false
@@ -143,6 +143,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_180000) do
 
   create_table "uptime_clocks", force: :cascade do |t|
     t.datetime "ticked_at", null: false
+    t.datetime "booted_at"
   end
 
   create_table "uptime_monitors", force: :cascade do |t|
