@@ -1,7 +1,7 @@
 # 0053: A list_updates tool says which running images are out of date
 
 **Date:** 2026-12-19
-**Status:** Proposed
+**Status:** Accepted
 **Issue:** dkam/pedant#27 on Gitea
 **Builds on:** ADR 0025 (the MCP server), ADR 0049 (`list_stacks`), ADR 0051
 (Pedant asks the registries what's newer)
