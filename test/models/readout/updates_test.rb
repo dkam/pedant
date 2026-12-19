@@ -52,7 +52,93 @@ class Readout::UpdatesTest < ActiveSupport::TestCase
     assert_nil Readout::Updates.new.for([ running("redis:8.6.3", OLD), running("redis:8.12.2", NEW) ])
   end
 
+  # list_updates over MCP (ADR 0053)
+
+  test "each image that isn't current, once, with where it runs, and the current ones counted" do
+    a_fleet_with_some_of_everything
+
+    readout = Readout::Updates.new.to_h
+
+    assert_equal({ release: 1, rebuilt: 1, major: 1, unknown: 2, current: 1 }, readout[:counts], "redis runs in two places, and is one image")
+    assert_equal [ "wss01" ], readout[:not_reporting]
+    assert_equal [ "matomo:5.3.2-apache", "caddy:2-alpine", "mysql:8.0.46", "sha256:aaaa", "tinyproxy:1.11" ], readout[:updates].map { |image| image[:image] },
+      "a newer release first, then rebuilt, only a later major version and can't tell; the stopped worker isn't there at all"
+    assert_equal({ image: "matomo:5.3.2-apache", version: "5.3.2", release: "5.14.3-apache", major: "6.0.0-apache", unknown: nil,
+                   checked_at: Readout.iso(ImageTag.find_by!(tag: "5.3.2-apache").checked_at),
+                   runs: [ { host: "misc01", stack: "app", service: "web", source: "booko-services", working_dir: "app", rebuilt: false } ] },
+      readout[:updates].first, "a release is its whole tag, as a compose file names it")
+  end
+
+  test "whether an image was rebuilt is each host's, since each pulled it when it did" do
+    a_fleet_with_some_of_everything
+
+    caddy = Readout::Updates.new.to_h[:updates].second
+
+    assert_equal [ nil, nil, nil ], caddy.values_at(:release, :major, :unknown)
+    assert_equal [ [ "hetz01", "edge", "caddy", nil, nil, false ], [ "misc01", "app", "proxy", "booko-services", "app", true ] ],
+      caddy[:runs].map { |place| place.values_at(:host, :stack, :service, :source, :working_dir, :rebuilt) }
+  end
+
+  test "what Pedant can't tell about is listed, with why" do
+    a_fleet_with_some_of_everything
+
+    adhoc, tinyproxy = Readout::Updates.new.to_h[:updates].last(2)
+
+    assert_match "built on its host", adhoc[:unknown]
+    assert_equal [ nil, "adhoc" ], adhoc[:runs].sole.values_at(:stack, :service), "what Compose didn't start goes by its container's name"
+    assert_equal [ "Not checked yet", nil ], tinyproxy.values_at(:unknown, :checked_at)
+    assert_equal [ "tools", nil ], tinyproxy[:runs].sole.values_at(:stack, :source), "no deploy file declares it"
+  end
+
+  test "one host, or a refusal that names the hosts there are" do
+    a_fleet_with_some_of_everything
+
+    readout = Readout::Updates.new.to_h(host: "misc01")
+    assert_equal({ release: 1, rebuilt: 1, major: 0, unknown: 2, current: 1 }, readout[:counts])
+    assert_equal [ "misc01" ], readout[:updates].flat_map { |image| image[:runs] }.map { |place| place[:host] }.uniq
+    assert_equal({ counts: { release: 0, rebuilt: 0, major: 0, unknown: 0, current: 0 }, not_reporting: [ "wss01" ], updates: [] },
+      Readout::Updates.new.to_h(host: "wss01"), "a host that has gone quiet says so, rather than seeming current")
+    error = assert_raises(Readout::NotFound) { Readout::Updates.new.to_h(host: "nope") }
+    assert_match "Hosts: hetz01, misc01, wss01", error.message
+  end
+
+  test "two images in one service while a deploy is going on are two images" do
+    answered "redis", "8.6.3", digest: OLD, newest_tag: "8.12.2"
+    answered "redis", "8.12.2", digest: NEW, newest_tag: "8.12.2"
+    host_reports "misc01", [ container("cache", "redis", "redis:8.6.3", name: "cache-redis-1", digests: [ "redis@#{OLD}" ]),
+                             container("cache", "redis", "redis:8.12.2", name: "cache-redis-2", digests: [ "redis@#{NEW}" ]) ]
+
+    readout = Readout::Updates.new.to_h
+
+    assert_equal [ [ "redis:8.6.3", "8.12.2" ] ], readout[:updates].map { |image| image.values_at(:image, :release) }
+    assert_equal 1, readout[:counts][:current]
+  end
+
   private
+    def a_fleet_with_some_of_everything
+      git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n",
+        "app/compose.yaml" => compose_file(web: "matomo:5.3.2-apache", proxy: "caddy:2-alpine", redis: "redis:8.12.2", worker: "redis:8.6.3"))
+      answered "matomo", "5.3.2-apache", digest: OLD, newest_tag: "5.14.3-apache", newest_major_tag: "6.0.0-apache"
+      answered "caddy", "2-alpine", digest: NEW
+      answered "redis", "8.12.2", digest: OLD, newest_tag: "8.12.2"
+      answered "redis", "8.6.3", digest: OLD, newest_tag: "8.12.2"
+      answered "mysql", "8.0.46", digest: OLD, newest_tag: "8.0.46", newest_major_tag: "26.10.0"
+      host_reports "misc01", [
+        container("app", "web", "matomo:5.3.2-apache", version: "5.3.2", digests: [ "matomo@#{OLD}" ]),
+        container("app", "proxy", "caddy:2-alpine", digests: [ "caddy@#{OLD}" ]),
+        container("app", "redis", "redis:8.12.2", digests: [ "redis@#{OLD}" ]),
+        container("app", "worker", "redis:8.6.3", state: "exited", status: "Exited (1) 3 minutes ago", digests: [ "redis@#{OLD}" ]),
+        container("tools", "tinyproxy", "tinyproxy:1.11", digests: [ "tinyproxy@#{OLD}" ], deployment: nil),
+        container(nil, nil, "sha256:aaaa", name: "adhoc", deployment: nil)
+      ]
+      host_reports "hetz01", [
+        container("edge", "caddy", "caddy:2-alpine", digests: [ "caddy@#{NEW}" ], deployment: nil),
+        container("cache", "redis", "redis:8.12.2", digests: [ "redis@#{OLD}" ], deployment: nil),
+        container("db", "mysql", "mysql:8.0.46", digests: [ "mysql@#{OLD}" ], deployment: nil)
+      ]
+      host_reports "wss01", [ container("ghost", "web", "ghost:6.44.1", digests: [ "ghost@#{OLD}" ]) ], at: 3.hours.ago
+    end
+
     def answered(name, tag, **answer)
       repository = name.include?("/") ? name : "docker.io/library/#{name}"
       ImageTag.create!({ repository: repository, tag: tag, checked_at: Time.current, attempted_at: Time.current }.merge(answer))

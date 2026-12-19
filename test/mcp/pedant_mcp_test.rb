@@ -57,6 +57,20 @@ class PedantMcpTest < ActiveSupport::TestCase
     assert_match(/"nope".*Hosts: misc01/, response.content.first[:text])
   end
 
+  test "list_updates is the updates readout, for every host or the one named" do
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(web: "ghcr.io/dkam/app:v2"))
+    host_reports "misc01", [ container("app", "web", "ghcr.io/dkam/app:v2", digests: [ "ghcr.io/dkam/app@sha256:#{"a" * 64}" ]) ]
+
+    assert_equal JSON.parse(Readout::Updates.new.to_h.to_json), call(PedantMcp::ListUpdates)
+    json = call(PedantMcp::ListUpdates, host: "misc01")
+    assert_equal [ [ "ghcr.io/dkam/app:v2", "Not checked yet" ] ], json["updates"].map { |image| image.values_at("image", "unknown") }
+    assert_equal [ [ "misc01", "app", "web" ] ], json.dig("updates", 0, "runs").map { |place| place.values_at("host", "stack", "service") }
+
+    response = PedantMcp::ListUpdates.call(host: "nope")
+    assert response.error?
+    assert_match(/"nope".*Hosts: misc01/, response.content.first[:text])
+  end
+
   test "about is the about readout" do
     json = call(PedantMcp::About)
 

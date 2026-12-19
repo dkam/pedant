@@ -14,7 +14,7 @@ module PedantMcp
       "doco-cd. undeclared lists what a host runs that no deploy file declares, by Compose project (null for what " \
       "Compose didn't start), which isn't a fault. Each container gives its image, the digests it was pulled by, " \
       "Docker's state and status, its image's version label, and the deployment and commit doco-cd deployed it at, " \
-      "to set beside the source's commit_sha."
+      "to set beside the source's commit_sha. Whether each image is current is in list_updates."
     annotations(read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
     input_schema(
       properties: {

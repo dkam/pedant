@@ -133,11 +133,11 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
     assert_equal Pedant::VERSION, tool_json.dig("pedant", "version")
   end
 
-  test "tools/list offers the seven tools, each marked read-only" do
+  test "tools/list offers the eight tools, each marked read-only" do
     rpc "tools/list"
 
     tools = result.fetch("tools")
-    assert_equal %w[ about list_monitors list_sources list_stacks monitor_history push_monitors recent_alerts ], tools.map { |tool| tool["name"] }.sort
+    assert_equal %w[ about list_monitors list_sources list_stacks list_updates monitor_history push_monitors recent_alerts ], tools.map { |tool| tool["name"] }.sort
     tools.each do |tool|
       assert_equal true, tool.dig("annotations", "readOnlyHint"), tool["name"]
       assert_equal false, tool.dig("annotations", "destructiveHint"), tool["name"]
@@ -263,7 +263,8 @@ class McpEndpointTest < ActionDispatch::IntegrationTest
       [ "recent_alerts", {} ],
       [ "recent_alerts", { monitor: "splat" } ],
       [ "list_sources", {} ],
-      [ "list_stacks", {} ]
+      [ "list_stacks", {} ],
+      [ "list_updates", {} ]
     ].each do |name, arguments|
       call_tool name, **arguments
       assert_not result["isError"], "#{name} #{arguments}: #{tool_text}"
