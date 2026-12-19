@@ -1,7 +1,7 @@
 # 0055: A restart, however short, is Pedant's own outage
 
 **Date:** 2026-12-19
-**Status:** Proposed
+**Status:** Accepted
 **Changes:** ADR 0018 (Pedant's own outage is a gap of more than 2 minutes)
 **Builds on:** ADR 0012 (pushes sent while Pedant was down are lost)
 
