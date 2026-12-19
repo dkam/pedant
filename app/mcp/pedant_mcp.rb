@@ -16,7 +16,7 @@ module PedantMcp
       name: "pedant",
       title: "Pedant",
       version: Pedant::VERSION,
-      tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, ListStacks, About ],
+      tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, ListStacks, ListUpdates, About ],
       configuration: MCP::Configuration.new(exception_reporter: method(:report_exception)),
       instructions: <<~TEXT
         Pedant watches a fleet's services: HTTP, TCP and certificate (tls)
@@ -48,6 +48,8 @@ module PedantMcp
         list_stacks shows what git says each host should run beside what it
         runs, as each host's fleet reporter says: which image, which version,
         whether doco-cd started it, and what runs that git doesn't declare.
+        list_updates says which running images are out of date, and why when
+        Pedant can't tell.
         about says which Pedant this is and what it runs on, down to each gem's
         version, for checking an advisory against it.
 

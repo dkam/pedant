@@ -93,10 +93,14 @@ class Readout::Deployments
   # Whether any host reports, so the page can say how to make one.
   def reporters? = @running.hosts.any?
 
+  # One host by its name, for a tool asked about it. One that isn't there is
+  # refused, naming the hosts that are.
+  def find_host(name) = hosts.find { |host| host.name == name } || raise(Readout::NotFound, no_host(name))
+
   # list_stacks over MCP (ADR 0049): the page by host, every field named. A
   # container carries what its reporter picked out (ADR 0046), and no more.
   def to_h(host: nil)
-    shown = host ? [ hosts.find { |candidate| candidate.name == host } || raise(Readout::NotFound, no_host(host)) ] : hosts
+    shown = host ? [ find_host(host) ] : hosts
     {
       sources: reads.map do |read|
         { name: read.source.name, commit_sha: read.commit_sha, synced_at: Readout.iso(read.source.synced_at),

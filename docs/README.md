@@ -246,3 +246,8 @@ without Gitea access. The issue remains the place for discussion.
   Zabbix's dependent items do: one request to tuber's `/status`, and its
   memory and disk each a monitor of their own. While that monitor gets no
   answer, its readers are unknown, so a restart alerts once.
+- [`decisions/0053-list-updates-over-mcp.md`](decisions/0053-list-updates-over-mcp.md)
+  adds an eighth MCP tool, `list_updates`: which running images are out of
+  date, once for each image, with each place it runs and the repo and folder a
+  pull request would change. A current image is counted, and "can't tell" is
+  listed.
