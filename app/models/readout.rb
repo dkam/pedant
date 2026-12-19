@@ -42,7 +42,8 @@ module Readout
       key: monitor.key,
       name: monitor.name,
       kind: monitor.kind,
-      # A push monitor's target is its token's digest, and stays out.
+      # A push monitor's target is its token's digest, and stays out. A
+      # reader's is the key of the monitor whose answer it reads.
       target: (monitor.target unless monitor.push?),
       defined_in: "#{monitor.source.name}: #{monitor.defined_in}",
       state: monitor.state,

@@ -10,6 +10,10 @@
 # - its sources are current: each has synced within STALE, and none has failed
 #   to fetch for STALE.
 #
+# Readers (ADR 0052) count for neither of the first two. One has no interval:
+# it's recorded with its monitor's check, which is counted. And one that's
+# unknown is waiting on that monitor's answer, which isn't Pedant failing.
+#
 # Otherwise it says "error", and the log says why. Every clock starts no
 # earlier than Pedant did, so a restart isn't a fault, and neither are the
 # minutes after Pedant was down.
@@ -42,14 +46,14 @@ class Heartbeat
 
   private
     def overdue
-      late = Uptime::Monitor.active.where.not(kind: "push").order(:key).select do |monitor|
+      late = Uptime::Monitor.active.where.not(kind: %w[ push reads ]).order(:key).select do |monitor|
         since(monitor.last_checked_at || monitor.created_at) < @now - monitor.interval.seconds - SLACK
       end
       "#{late.size} #{"check".pluralize(late.size)} overdue: #{late.map(&:key).join(", ")}" if late.any?
     end
 
     def unknown
-      stuck = Uptime::Monitor.active.where(state: "unknown").order(:key).select do |monitor|
+      stuck = Uptime::Monitor.active.where(state: "unknown").where.not(kind: "reads").order(:key).select do |monitor|
         monitor.last_checked_at && monitor.last_checked_at - since(monitor.state_changed_at) >= SLACK
       end
       if stuck.any?

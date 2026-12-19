@@ -1,10 +1,13 @@
 module MonitorsHelper
-  # What a monitor watches, in a line: the URL, or how often a push is expected.
+  # What a monitor watches, in a line: the URL, how often a push is expected,
+  # or which monitor's answer it reads.
   def monitor_target(monitor)
     if monitor.push?
       last = monitor.last_pushed_at ? "last #{time_ago_in_words(monitor.last_pushed_at)} ago" : "none yet"
       expected = monitor.scheduled? ? "on #{monitor.schedule_in_words}" : "every #{seconds_in_words(monitor.interval)}"
       "Push, expected #{expected} (#{last})"
+    elsif monitor.reads?
+      "Reads #{monitor.target}'s answer"
     else
       monitor.target
     end

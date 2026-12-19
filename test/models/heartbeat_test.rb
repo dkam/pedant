@@ -75,6 +75,24 @@ class HeartbeatTest < ActiveSupport::TestCase
     assert_equal [ "1 monitor unknown for 5 minutes, so Pedant can't tell whether it's up: splat" ], heartbeat.problems
   end
 
+  # A reader (ADR 0052) has no interval of its own, and is unknown while the
+  # monitor it reads gets no answer: that monitor is down, and says so.
+  test "a reader is never overdue, and a reader that stays unknown isn't Pedant failing" do
+    write_monitor_files(@source.path, "queue/monitors.yml" => { "splat-queue" => { "reads" => "splat", "expect_json" => { "queue" => "ok" } } })
+    @source.sync!
+    reader = @source.monitors.find_by!(key: "splat-queue")
+    unknown = Uptime::Result.new(status: "unknown", message: "Can't read Splat's answer: Connection refused")
+    travel 1.second
+    reader.record(unknown)
+
+    travel 10.minutes
+    [ @splat, @backup ].each { |monitor| monitor.record(Uptime::Result.new(status: "down", message: "Connection refused")) }
+    reader.record(unknown)
+    @source.sync!
+
+    assert_empty heartbeat.problems
+  end
+
   test "a source that can't fetch for fifteen minutes is a fault, saying why" do
     url, = upstream_repo("monitors.yml" => { "kith" => { "http" => "http://kith.local:3040/up" } })
     source = Source.create!(name: "booko-services", url: url, branch: "main")

@@ -21,7 +21,9 @@ own stacks repos and Pedant's settings. It does assume a few things:
 
 - **HTTP and TCP checks** on a schedule. An HTTP check can expect a status
   range, text in the body, or values at JSON paths. It can also read a number
-  from the body, judged as a push's value is (below).
+  from the body, judged as a push's value is (below). Other monitors can read
+  the same answer, each with its own limits and alerts, without another
+  request.
 - **Certificate expiry:** a `tls:` monitor warns 14 days before a site's
   certificate expires, and is down (and alerts) 7 days before.
 - **Push monitors** for jobs, at Kuma's URL shape
@@ -90,6 +92,9 @@ monitors:
       json: percent_full  # where the number is: keys and indexes, joined with dots
       unit: "%"
       down_above: 80
+  queue-memory:
+    reads: queue-full     # judges queue-full's answer: no request of its own
+    value: { json: memory_percent, unit: "%", down_above: 90 }
 ```
 
 The token goes in the job's curl and only its digest in git. Unknown keys are

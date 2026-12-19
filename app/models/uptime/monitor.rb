@@ -8,16 +8,18 @@
 # - warn: a value is past its warn limit, or a certificate expires within
 #   warn_within. Not a failure, not a flap.
 # - unknown: Pedant couldn't tell, because its own connection or name lookups
-#   were down (Uptime::Connectivity). It neither counts as a failure nor
-#   clears one.
+#   were down (Uptime::Connectivity), or, for a reader, because the monitor
+#   it reads got no answer to read (ADR 0052). It neither counts as a failure
+#   nor clears one.
 #
 # Push monitors' own behaviour (runs, schedules) is in Uptime::Monitor::Push,
-# and the values that pushes and http checks carry in Uptime::Monitor::Value.
+# the values that pushes and http checks carry in Uptime::Monitor::Value, and
+# readers of another monitor's answer in Uptime::Monitor::Reads.
 class Uptime::Monitor < ApplicationRecord
-  include Push, Value, Outages
+  include Push, Value, Reads, Outages
 
   STATES = %w[ pending up warn down unknown ].freeze
-  KINDS = %w[ http tcp tls push ].freeze
+  KINDS = %w[ http tcp tls push reads ].freeze
 
   belongs_to :source
   has_many :checks, dependent: :delete_all
@@ -60,9 +62,11 @@ class Uptime::Monitor < ApplicationRecord
   end
 
   # When it's next due: an active check one interval on (or now, for a new
-  # one). Push monitors work it out from their interval or schedule.
+  # one). Push monitors work it out from their interval or schedule. A
+  # reader is never due: it's recorded with its monitor's check.
   def next_due_from(time, first: false)
     if push? then next_push_due_from(time)
+    elsif reads? then nil
     elsif first then time
     else time + interval
     end
@@ -109,10 +113,13 @@ class Uptime::Monitor < ApplicationRecord
   end
 
   # An active check asks the target. A push monitor is only checked once it's
-  # overdue, so its check is the miss.
+  # overdue, so its check is the miss. An http check keeps its answer for
+  # its readers, if it has any (#record_readers).
   def check
     case kind
-    when "http" then judged(Uptime::HttpCheck.new(target: target, timeout: timeout, options: options).call)
+    when "http"
+      http = Uptime::HttpCheck.new(target: target, timeout: timeout, options: options, keep_answer: readers.exists?)
+      judged(http.call).tap { @answer = http.answer }
     when "tcp" then Uptime::TcpCheck.new(target: target, timeout: timeout).call
     when "tls" then Uptime::TlsCheck.new(target: target, timeout: timeout, options: options).call
     when "push" then missed_push

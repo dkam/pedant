@@ -165,6 +165,28 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-forecast]", /Not heading for 100%/
   end
 
+  test "a reader's page links to the monitor it reads, and charts its value, with no latency of its own" do
+    source = monitor_source({ "monitors.yml" => {
+      "tuber" => { "name" => "Tuber", "http" => "http://tuber.local/status" },
+      "tuber-memory" => { "name" => "Tuber memory", "reads" => "tuber", "value" => { "json" => "memory_percent", "label" => "Memory", "unit" => "%" } }
+    } }, "queues")
+    source.sync!
+    tuber, memory = source.monitors.find_by!(key: "tuber"), source.monitors.find_by!(key: "tuber-memory")
+    memory.record(Uptime::Result.new(status: "up", value: 72))
+
+    sign_in_with_password
+
+    get monitor_url(memory)
+    assert_select "[data-reads] a[href=?]", monitor_path(tuber), text: "Tuber"
+    assert_select "[data-reads]", %r{tuber\.local/status}
+    assert_select "dd", /with each check of Tuber, every 60s, 1 retry/
+    assert_select "[data-chart=value]", /Memory \(%\)/
+    assert_select "[data-chart=latency]", 0
+
+    get root_url
+    assert_select "[data-monitor=tuber-memory]", /Reads tuber's answer/
+  end
+
   test "a value with a forecast shows when it reaches its level, or that it isn't heading there" do
     _token, digest = push_token
     disk = monitor_source({ "monitors.yml" => {

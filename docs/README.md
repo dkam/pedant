@@ -241,3 +241,8 @@ without Gitea access. The issue remains the place for discussion.
   runs: a newer release, or a rebuild under the same tag. It's beside the
   version on the stacks and monitor pages, in blue, since it isn't a fault.
   "Can't tell" is always said, and nothing alerts.
+- [`decisions/0052-a-monitor-can-read-anothers-answer.md`](decisions/0052-a-monitor-can-read-anothers-answer.md)
+  adds `reads:` monitors, which judge the answer an http monitor got, as
+  Zabbix's dependent items do: one request to tuber's `/status`, and its
+  memory and disk each a monitor of their own. While that monitor gets no
+  answer, its readers are unknown, so a restart alerts once.
