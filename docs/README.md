@@ -251,3 +251,8 @@ without Gitea access. The issue remains the place for discussion.
   date, once for each image, with each place it runs and the repo and folder a
   pull request would change. A current image is counted, and "can't tell" is
   listed.
+- [`decisions/0054-pedant-says-when-its-out-of-date.md`](decisions/0054-pedant-says-when-its-out-of-date.md)
+  has Pedant find itself among what the hosts report, by its revision label,
+  and say when a newer Pedant is out: in `about`, first in the MCP server's
+  instructions, and beside its version in the footer. Its own tag is asked
+  about every hour.

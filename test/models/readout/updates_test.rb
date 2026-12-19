@@ -114,6 +114,36 @@ class Readout::UpdatesTest < ActiveSupport::TestCase
     assert_equal 1, readout[:counts][:current]
   end
 
+  # Pedant's own (ADR 0054)
+
+  test "Pedant finds itself by its revision label, and says what's newer" do
+    pedant_answered "v0.21.0", digest: OLD, newest_tag: "v0.22.0"
+    host_reports "hetz01", [ container("other", "web", "ghcr.io/dkam/pedant:v0.20.0", revision: "0" * 40, digests: [ "ghcr.io/dkam/pedant@#{NEW}" ]) ]
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", OLD
+
+    own = with_revision { Readout::Updates.new.pedant }
+
+    assert_equal [ "grab01", "ghcr.io/dkam/pedant:v0.21.0", "v0.22.0" ], [ own.host, own.image, own.update.release.tag ]
+  end
+
+  test "running the newest release, Pedant is current" do
+    pedant_answered "v0.21.0", digest: OLD
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", OLD
+
+    assert_nil with_revision { Readout::Updates.new.pedant }.update
+  end
+
+  test "Pedant can't tell when no host that reports runs its revision" do
+    pedant_answered "v0.21.0", digest: OLD, newest_tag: "v0.22.0"
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", OLD, revision: "unknown"
+    assert_equal [ nil, Readout::Updates::NOT_FOUND ], [ Readout::Updates.new.pedant.host, Readout::Updates.new.pedant.update.unknown ],
+      "with no revision of its own, as in a test, it matches nothing"
+    assert_equal Readout::Updates::NOT_FOUND, with_revision { Readout::Updates.new.pedant }.update.unknown, "another revision runs"
+
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", OLD, at: 3.hours.ago
+    assert_equal Readout::Updates::NOT_FOUND, with_revision { Readout::Updates.new.pedant }.update.unknown, "its host has gone quiet"
+  end
+
   private
     def a_fleet_with_some_of_everything
       git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n",

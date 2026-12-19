@@ -11,6 +11,9 @@
 # answer, and says why in check_error.
 class ImageTag < ApplicationRecord
   CHECK_EVERY = 1.day
+  # Pedant's own, so it says within the hour that a newer Pedant is out (ADR
+  # 0054).
+  CHECK_OWN_EVERY = 1.hour
   RETRY_AFTER = 3.hours
   # Past this, the last answer says nothing about now.
   STALE_AFTER = 3.days
@@ -23,11 +26,13 @@ class ImageTag < ApplicationRecord
     # run any more. Nothing is asked while Pedant itself is offline: that says
     # nothing about a registry.
     def refresh
-      keys = Deployments::Running.new.hosts.flat_map(&:containers).select(&:running?).filter_map { |container| key_for(container) }.uniq
+      running = Deployments::Running.new
+      keys = running.hosts.flat_map(&:containers).select(&:running?).filter_map { |container| key_for(container) }.uniq
       find_each { |image_tag| image_tag.destroy! unless keys.include?(image_tag.key) }
       keys.each { |repository, tag| find_or_create_by!(repository: repository, tag: tag) }
 
-      due = all.select(&:due?)
+      own = running.pedant&.then { |_host, containers| key_for(containers.first) }
+      due = all.select { |image_tag| image_tag.due?(every: image_tag.key == own ? CHECK_OWN_EVERY : CHECK_EVERY) }
       return if due.empty? || !Uptime::Connectivity.online?
 
       due.group_by(&:repository).each do |repository, image_tags|
@@ -46,8 +51,8 @@ class ImageTag < ApplicationRecord
 
   def key = [ repository, tag ]
 
-  def due?(now = Time.current)
-    attempted_at.nil? || attempted_at <= now - (check_error ? RETRY_AFTER : CHECK_EVERY)
+  def due?(now = Time.current, every: CHECK_EVERY)
+    attempted_at.nil? || attempted_at <= now - (check_error ? [ RETRY_AFTER, every ].min : every)
   end
 
   def ask(registry, now = Time.current)

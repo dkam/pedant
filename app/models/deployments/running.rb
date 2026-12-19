@@ -49,6 +49,19 @@ class Deployments::Running
   # The host, or nil if nothing reports on it.
   def host(name) = hosts_by_name[name]
 
+  # Pedant's own containers (ADR 0054): the running ones whose revision label
+  # is the commit this process was built from, on the first host that reports
+  # now. [host's name, containers], or nil if no host does, as in development.
+  def pedant(revision = Rails.application.config.x.revision)
+    return if revision.blank? || revision == "unknown"
+
+    hosts.select(&:current?).each do |host|
+      containers = host.containers.select { |container| container.running? && container.revision == revision }
+      return [ host.name, containers ] if containers.any?
+    end
+    nil
+  end
+
   private
     def hosts_by_name
       @hosts_by_name ||= @reporters.to_h { |monitor| [ monitor.reports, host_from(monitor) ] }.sort.to_h

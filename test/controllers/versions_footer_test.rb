@@ -26,9 +26,30 @@ class VersionsFooterTest < ActionDispatch::IntegrationTest
 
     get root_url
 
-    assert_select "footer[data-versions]", text: /Pedant #{Regexp.escape(Pedant::VERSION)} \(b74ec04\) · Rails/
+    assert_select "footer[data-versions]", text: /Pedant #{Regexp.escape(Pedant::VERSION)} \(b74ec04\)/
   ensure
     Rails.application.config.x.revision = revision
+  end
+
+  # ADR 0054
+  test "beside Pedant's version, a newer Pedant that's out, or that it can't tell, as the stacks page says it" do
+    create_password_owner
+    sign_in_with_password
+    tag = pedant_answered("v0.21.0", digest: "sha256:#{"a" * 64}", newest_tag: "v0.22.0")
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", "sha256:#{"a" * 64}"
+
+    with_revision do
+      get root_url
+      assert_select "footer[data-versions] [data-update] .text-info[title='v0.22.0']", "v0.22.0 is out"
+      assert_select "footer[data-versions]", text: /\(285f17e\) v0.22.0 is out · Rails/
+
+      tag.update!(newest_tag: "v0.21.0")
+      get root_url
+      assert_select "footer[data-versions] [data-update]", 0
+    end
+
+    get root_url
+    assert_select "footer[data-versions] [data-update] .text-faint[title='#{Readout::Updates::NOT_FOUND}']", "can't tell if it's current"
   end
 
   test "signed out, no page names a version" do

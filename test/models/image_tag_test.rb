@@ -61,6 +61,25 @@ class ImageTagTest < ActiveSupport::TestCase
     assert_equal [ OLD, nil ], [ tag.reload.digest, tag.check_error ]
   end
 
+  test "Pedant's own tag is asked about every hour, so a newer Pedant shows soon" do
+    runs container("caddy", "caddy", "caddy:2-alpine", digests: [ "caddy@#{OLD}" ])
+    caddy = stub_request(:head, %r{/library/caddy/manifests/}).to_return(headers: { "Docker-Content-Digest" => OLD })
+    pedant = stub_request(:head, %r{/dkam/pedant/manifests/}).to_return(headers: { "Docker-Content-Digest" => OLD })
+    stub_request(:get, %r{/dkam/pedant/tags/list}).to_return(body: { tags: %w[ v0.21.0 v0.22.0 ] }.to_json)
+
+    with_revision do
+      pedant_runs "dkam/pedant:v0.21.0", OLD
+      ImageTag.refresh
+      travel 61.minutes
+      pedant_runs "dkam/pedant:v0.21.0", OLD
+      ImageTag.refresh
+    end
+
+    assert_requested pedant, times: 2
+    assert_requested caddy, times: 1
+    assert_equal "v0.22.0", ImageTag.find_by!(repository: "docker.io/dkam/pedant").newest_tag
+  end
+
   test "while Pedant is offline nothing is asked, and no registry is blamed" do
     runs container("caddy", "caddy", "caddy:2-alpine", digests: [ "caddy@#{OLD}" ])
     pedant_offline!
