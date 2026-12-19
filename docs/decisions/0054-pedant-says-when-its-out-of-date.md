@@ -1,7 +1,7 @@
 # 0054: Pedant says when a newer Pedant is out
 
 **Date:** 2026-12-19
-**Status:** Proposed
+**Status:** Accepted
 **Builds on:** ADR 0034 (the versions footer), ADR 0051 (Pedant asks the
 registries what's newer), ADR 0053 (`list_updates`)
 
