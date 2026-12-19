@@ -23,6 +23,11 @@ class Readout::Updates
   # these that applies.
   KINDS = %i[ release rebuilt major unknown current ].freeze
 
+  # Pedant's own image (ADR 0054): the host and the image it runs as, and
+  # what's newer, nil if it's current.
+  OwnImage = Data.define(:host, :image, :update)
+  NOT_FOUND = "No host that reports runs this revision of Pedant"
+
   def initialize(now: Time.current)
     @now = now
   end
@@ -38,6 +43,24 @@ class Readout::Updates
     return Update.new(unknown: unanswered(image_tag), checked_at: image_tag&.checked_at) unless image_tag&.answered?(@now)
 
     compare(image_tag, running)
+  end
+
+  # Pedant's own (ADR 0054), found among what the hosts report by its revision
+  # label, and asked about as any other. When no host that reports runs it,
+  # Pedant can't tell, and says so.
+  def pedant(running: Deployments::Running.new)
+    host, containers = running.pedant
+    return OwnImage.new(host: nil, image: nil, update: Update.new(unknown: NOT_FOUND)) unless host
+
+    OwnImage.new(host: host, image: containers.first.reference, update: self.for(containers))
+  end
+
+  # An update's fields, as list_updates and about give them, or nil for none.
+  # A release is its whole tag, as a compose file names it: 6.84.0-alpine, not
+  # 6.84.0.
+  def self.fields(update)
+    update && { release: update.release&.tag, major: update.major&.tag, rebuilt: update.rebuilt.present?,
+                unknown: update.unknown, checked_at: Readout.iso(update.checked_at) }
   end
 
   # list_updates over MCP (ADR 0053): each image that runs on a host that

@@ -52,8 +52,15 @@ module DeploymentsHelper
   # Blue for a newer release and grey for a newer major version, which is often
   # one to stay off. Never orange or red: those say that something is wrong.
   # Nothing for an image that's current.
-  def image_update(containers)
-    update = image_updates.for(containers) or return
+  def image_update(containers) = update_notes(image_updates.for(containers))
+
+  # The same, of the image Pedant itself runs, beside its version in the
+  # footer (ADR 0054).
+  def pedant_update = update_notes(image_updates.pedant.update)
+
+  def update_notes(update)
+    return unless update
+
     note = ->(words, colour, title) { tag.span(words, class: "#{colour} whitespace-nowrap", title: title) }
     notes = [
       (note.("#{update.release} is out", "text-info", update.release.tag) if update.release),
