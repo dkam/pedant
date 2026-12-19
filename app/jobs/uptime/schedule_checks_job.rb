@@ -2,9 +2,9 @@
 # (config/recurring.yml). See Uptime::Monitor#claim_for_check for why a
 # monitor isn't queued twice.
 #
-# After a gap in its own running (Uptime::Clock), every push monitor first
-# gets one full interval plus grace from now, since pushes sent while Pedant
-# was down never arrived.
+# After a gap in its own running, or a restart however short (Uptime::Clock),
+# every push monitor first gets one full interval plus grace from now, since
+# pushes sent while Pedant was down never arrived (ADR 0055).
 #
 # Then it refreshes the dashboards once if anything was recorded since the
 # last tick: one refresh per tick, not one per check or push, which finish
@@ -16,13 +16,13 @@ class Uptime::ScheduleChecksJob < ApplicationJob
   def perform
     now = Time.current
     previous = Uptime::Clock.tick!(now)
-    restart_push_clocks(now) if Uptime::Clock.gap_before?(previous, now)
+    restart_push_clocks(now) if Uptime::Clock.down_since?(previous, now)
 
     Uptime::Monitor.active.where(next_check_at: ..now).find_each do |monitor|
       Uptime::CheckJob.perform_later(monitor) if monitor.claim_for_check
     end
 
-    Turbo::StreamsChannel.broadcast_refresh_to(:monitors) if recorded_since?(previous)
+    Turbo::StreamsChannel.broadcast_refresh_to(:monitors) if recorded_since?(previous&.ticked_at)
   end
 
   private

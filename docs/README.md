@@ -256,3 +256,7 @@ without Gitea access. The issue remains the place for discussion.
   and say when a newer Pedant is out: in `about`, first in the MCP server's
   instructions, and beside its version in the footer. Its own tag is asked
   about every hour.
+- [`decisions/0055-a-restart-is-pedants-own-outage.md`](decisions/0055-a-restart-is-pedants-own-outage.md)
+  makes a restart, however short, count as Pedant's own outage, as ADR 0012
+  said it should: the 0.22.0 deploy lost a push from wss01 and alerted on it.
+  The scheduler's clock records when the process that ticked it booted.
