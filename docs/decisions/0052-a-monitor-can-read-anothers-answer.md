@@ -1,7 +1,7 @@
 # 0052: A monitor can read another's answer
 
 **Date:** 2026-12-19
-**Status:** Proposed
+**Status:** Accepted
 **Extends:** ADR 0047 (values read by http checks), ADR 0019 (one value per
 monitor)
 
