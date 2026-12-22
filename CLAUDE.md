@@ -17,14 +17,17 @@ Booko/booko-services#5 is the design. Read the issue body and all its comments
 before making structural decisions:
 
 ```
-tea api --login booko /repos/Booko/booko-services/issues/5
-tea api --login booko /repos/Booko/booko-services/issues/5/comments
+tea api --login gitea /repos/Booko/booko-services/issues/5
+tea api --login gitea /repos/Booko/booko-services/issues/5/comments
 ```
 
 The comments that matter: 2005 (doco-cd deploys, Pedant watches, git is the
 only way to change anything), 2006 (a pull request is the deployment plan) and
-2007 (the name). Note: the `booko` tea login currently posts as **Claude**, so
-anything written to Gitea through it appears under that name.
+2007 (the name).
+
+Use tea's `gitea` login, which posts as **Claude**, and always pass
+`--login gitea`. The `booko` login is Dan's, so anything written through it
+appears under Dan's name.
 
 Two rules from #5 shape the data model, so keep them in mind from day one:
 
@@ -169,7 +172,7 @@ Not Postgres, not Redis, not Sidekiq.
   - Copy splat's `.github/workflows/build.yml` and `ci.yml`, not its `bin/build`,
     which pushes to `reg.tbdb.info` and isn't splat's real release path.
   - Pedant's issues are in Gitea at `dkam/pedant`. Use
-    `tea --login booko --repo dkam/pedant`. Don't use GitHub issues.
+    `tea --login gitea --repo dkam/pedant`. Don't use GitHub issues.
   - The design discussion (Booko/booko-services#5) and the booko-services repo
     that doco-cd will watch are on Gitea too.
   - **Gitea has a copy of the code** (ADR 0031). On tachi, the `github`
