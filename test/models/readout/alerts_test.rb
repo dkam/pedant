@@ -79,9 +79,8 @@ class Readout::AlertsTest < ActiveSupport::TestCase
   end
 
   test "a collision's alert names its host, the stack and the files that declare it" do
-    collision = Deployments::Collision.create!(host: "hetz01", kind: "name", value: "shelflife", opened_at: Time.current,
-      claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ])
-    collision.alerts.create!(kind: "collision", title: collision.title, message: collision.message)
+    Deployments::Collision.open!(Deployments::Clashes::Clash.new(host: "hetz01", kind: "name", value: "shelflife",
+      claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ]), Time.current)
 
     alert = Readout::Alerts.new(kind: "collision").to_h[:alerts].sole
 

@@ -81,16 +81,15 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
     assert_equal %w[ hetz01 misc01 ], Deployments::Desired.new.hosts.map(&:name)
   end
 
-  test "the same stack declared twice for a host is a problem, and both are shown" do
+  # Its clash is Deployments::Clashes', and the deployments page lists it.
+  test "the same stack declared twice for a host is shown twice, each saying so" do
     git_source(misc01_files)
     git_source({ ".doco-cd.misc01.yml" => "name: redis-booko\nworking_dir: redis\n", "redis/compose.yaml" => compose_file(redis: "redis:8") }, "koti-stacks")
 
-    desired = Deployments::Desired.new
+    redis = Deployments::Desired.new.hosts.sole.stacks.select { |stack| stack.name == "redis-booko" }
 
-    assert_equal 2, desired.hosts.sole.stacks.count { |stack| stack.name == "redis-booko" }
-    assert_includes desired.problems, "misc01: redis-booko is declared more than once: booko-services .doco-cd.misc01.yml, koti-stacks .doco-cd.misc01.yml"
-    assert_equal [ Deployments::Desired::Duplicate.new(host: "misc01", name: "redis-booko",
-      declared_in: [ "booko-services .doco-cd.misc01.yml", "koti-stacks .doco-cd.misc01.yml" ]) ], desired.duplicates
+    assert_equal %w[ booko-services koti-stacks ], redis.map { |stack| stack.source.name }
+    assert redis.all? { |stack| stack.notes.include?("Declared more than once for misc01") }
   end
 
   test "a host is settled once every source with a commit has been read" do
@@ -112,6 +111,9 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
 
     assert_equal "Git couldn't read its checkout, so its deploy files aren't read", desired.reads.sole.note
     assert_not desired.settled_on?("misc01")
+
+    source.update_columns(url: nil, path: Dir.tmpdir)
+    assert Deployments::Desired.new.settled_on?("misc01")
   end
 
   test "a host isn't settled while one of its deploy or compose files has a problem, and another host is" do

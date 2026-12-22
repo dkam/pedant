@@ -13,7 +13,7 @@ class Deployments::CollisionTest < ActiveSupport::TestCase
   end
 
   def recommit(source, files)
-    files.each { |relative, content| File.write(File.join(source.path, relative), content) }
+    write_monitor_files(source.path, files)
     git_commit_all(source.path)
     source.sync!
   end

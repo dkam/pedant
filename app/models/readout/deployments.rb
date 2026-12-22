@@ -9,8 +9,8 @@ class Readout::Deployments
   end
 
   # The deploy files' problems, then what two stacks on a host both claim
-  # (ADR 0044). A stack name declared twice is already among the problems.
+  # (ADR 0044).
   def problems
-    @problems ||= @desired.problems + Deployments::Clashes.new(@desired).to_a.reject { |clash| clash.kind == "name" }.map(&:problem)
+    @problems ||= @desired.problems + Deployments::Clashes.new(@desired).to_a.map(&:problem)
   end
 end

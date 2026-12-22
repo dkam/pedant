@@ -24,16 +24,11 @@ class Deployments::Desired
   # host that no other stack can also have (Compose::Claims).
   Stack = Data.define(:host, :name, :source, :file, :working_dir, :compose_files, :services, :notes, :claims)
   # Which commit was read from each source, or why nothing was.
-  Read = Data.define(:source, :commit_sha, :note) do
-    # Whether its deploy files were read, or it has none to read: false if it
-    # hasn't synced yet, its commit is gone from the checkout, or git couldn't
-    # read a remote's checkout. A path source with no commit isn't a git
-    # checkout, so it has none.
-    def settled? = note.nil? || (commit_sha.nil? && source.synced_at.present? && !source.remote?)
-  end
-  # A stack name declared more than once for a host (ADR 0044). declared_in
-  # has each "<source> <file>" that declares it, once per declaration.
-  Duplicate = Data.define(:host, :name, :declared_in)
+  # settled is whether its deploy files were read, or it has none to read:
+  # false if it hasn't synced yet, its commit is gone from the checkout, or git
+  # couldn't read a remote's checkout. A path source with no commit isn't a git
+  # checkout, so it has none.
+  Read = Data.define(:source, :commit_sha, :note, :settled)
   def initialize(sources = Source.order(:name))
     @sources = sources
   end
@@ -54,17 +49,11 @@ class Deployments::Desired
     @problems
   end
 
-  # The duplicates among those problems, as Duplicates.
-  def duplicates
-    read
-    @duplicates
-  end
-
   # Whether what the host's deploy files declare is all known: every source's
-  # were read (Read#settled?), and none of the host's, nor their compose
+  # were read (Read#settled), and none of the host's, nor their compose
   # files, has a problem. doco-cd doesn't deploy a stack with one, so what
   # runs is as it was, and only Pedant's reading of it is missing.
-  def settled_on?(host) = reads.all?(&:settled?) && !@hosts_with_problems.include?(host)
+  def settled_on?(host) = reads.all?(&:settled) && !@hosts_with_problems.include?(host)
 
   private
     def read
@@ -79,9 +68,10 @@ class Deployments::Desired
             @problems << "#{source.name}: #{file} names no host, so its stacks aren't shown. Name it .doco-cd.<host>.yml"
           elsif (match = DEPLOY_FILE.match(file))
             host_names << match[:host]
-            problems_before = @problems.size
-            stacks.concat stacks_in(source, read.commit_sha, files, match[:host], file)
-            @hosts_with_problems << match[:host] if @problems.size > problems_before
+            found, problems = stacks_in(source, read.commit_sha, files, match[:host], file)
+            stacks.concat found
+            @problems.concat problems
+            @hosts_with_problems << match[:host] if problems.any?
           end
         end
       end
@@ -97,30 +87,26 @@ class Deployments::Desired
     # be a git checkout.
     def read_source(source)
       commit = source.commit_sha
-      return [ Read.new(source: source, commit_sha: nil, note: "Not synced yet"), nil ] unless source.synced_at
-      unless commit
-        note = source.remote? ? "Git couldn't read its checkout, so its deploy files aren't read" : "Not a git checkout, so its deploy files aren't read"
-        return [ Read.new(source: source, commit_sha: nil, note: note), nil ]
-      end
+      unread = ->(note, settled: false) { [ Read.new(source: source, commit_sha: nil, note: note, settled: settled), nil ] }
+      return unread.("Not synced yet") unless source.synced_at
+      return unread.("Git couldn't read its checkout, so its deploy files aren't read") if commit.nil? && source.remote?
+      return unread.("Not a git checkout, so its deploy files aren't read", settled: true) unless commit
 
       files = source.checkout.files(commit)
       note = "Synced at #{commit.first(7)}, which is no longer in the checkout. The next sync reads it again" unless files
-      [ Read.new(source: source, commit_sha: commit, note: note), files&.to_set ]
+      [ Read.new(source: source, commit_sha: commit, note: note, settled: !files.nil?), files&.to_set ]
     end
 
+    # The file's stacks, and its problems, each naming the source and file.
     def stacks_in(source, commit, files, host, file)
+      problems = []
       documents = YAML.safe_load_stream(source.checkout.read(commit, file).to_s, filename: file, aliases: true)
-      documents.each_with_index.filter_map do |settings, index|
-        next if settings.nil?
-
-        problems = []
-        stack = stack_for(source, commit, files, host, file, settings, index, problems)
-        @problems.concat problems.map { |problem| "#{source.name}: #{file}: #{problem}" }
-        stack
+      stacks = documents.each_with_index.filter_map do |settings, index|
+        stack_for(source, commit, files, host, file, settings, index, problems) unless settings.nil?
       end
+      [ stacks, problems.map { |problem| "#{source.name}: #{file}: #{problem}" } ]
     rescue Psych::Exception => error
-      @problems << "#{source.name}: #{file}: #{error.message}"
-      []
+      [ [], [ "#{source.name}: #{file}: #{error.message}" ] ]
     end
 
     # The stack, or nil if the file doesn't say enough to show one. What would
@@ -157,9 +143,8 @@ class Deployments::Desired
       env_notes, env_problems = [], []
       compose = Deployments::Compose.new(stack.source.checkout, commit, paths, profiles: Array(settings["profiles"]),
         variables: -> { variables_for(stack, settings, commit, files, env_notes, env_problems) })
-      services, claims = compose.services, compose.claims
       problems.concat compose.problems + env_problems
-      stack.with(compose_files: paths, services: services, claims: claims, notes: compose.notes + env_notes)
+      stack.with(compose_files: paths, services: compose.services, claims: compose.claims, notes: compose.notes + env_notes)
     end
 
     # Where compose's variables come from, as doco-cd passes them: its
@@ -184,14 +169,11 @@ class Deployments::Desired
       variables
     end
 
+    # A stack declared more than once is a clash of its name
+    # (Deployments::Clashes), and each declaration says so.
     def mark_duplicates(stacks)
-      repeated = stacks.group_by { |stack| [ stack.host, stack.name ] }.select { |_key, group| group.many? }
-      @duplicates = repeated.map do |(host, name), group|
-        declared_in = group.map { |stack| "#{stack.source.name} #{stack.file}" }
-        @problems << "#{host}: #{name} is declared more than once: #{declared_in.join(", ")}"
-        Duplicate.new(host: host, name: name, declared_in: declared_in)
-      end
-      stacks.map { |stack| repeated.key?([ stack.host, stack.name ]) ? stack.with(notes: stack.notes + [ "Declared more than once for #{stack.host}" ]) : stack }
+      declared = stacks.map { |stack| [ stack.host, stack.name ] }.tally
+      stacks.map { |stack| declared[[ stack.host, stack.name ]] > 1 ? stack.with(notes: stack.notes + [ "Declared more than once for #{stack.host}" ]) : stack }
     end
 
     # The path from the top of the repo, or nil if it leaves the repo.

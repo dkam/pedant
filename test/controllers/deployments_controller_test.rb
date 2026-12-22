@@ -56,6 +56,17 @@ class DeploymentsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".alert li", "hetz01: port 80/tcp is published twice: booko-services caddy (caddy, 80/tcp), shelflife-infra shelflife (web, 80/tcp)"
   end
 
+  test "a stack declared twice for a host is listed once with the problems" do
+    sign_in_with_password
+    files = { ".doco-cd.hetz01.yml" => "name: shelflife\nworking_dir: shelflife\n", "shelflife/compose.yaml" => compose_file(web: "app:1") }
+    git_source(files)
+    git_source(files, "shelflife-infra")
+
+    get deployments_url
+
+    assert_select ".alert li", count: 1, text: "hetz01: shelflife is declared twice: booko-services .doco-cd.hetz01.yml, shelflife-infra .doco-cd.hetz01.yml"
+  end
+
   test "with no deploy files, the page says where they come from" do
     sign_in_with_password
     monitor_source({}, "koti-stacks").sync!

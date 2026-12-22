@@ -31,49 +31,40 @@ class Deployments::Compose
 
     # "8080/tcp", or "5000-5010/udp"
     def to_s = "#{from}#{"-#{to}" if to != from}/#{protocol}"
+
+    # With its address: "127.0.0.1:8080/tcp", "[::1]:8080/tcp", or "8080/tcp"
+    # on every one.
+    def published = ip ? "#{ipv6? ? "[#{ip}]" : ip}:#{self}" : to_s
+
+    # The ports a group of bindings that clash spans, on the address among
+    # theirs that covers the rest, so two groups never share one.
+    def self.spanning(bindings)
+      widest = bindings.find { |binding| bindings.all? { |other| other.ip == binding.ip || binding.covers?(other) } }
+      new(protocol: bindings.first.protocol, ip: widest&.ip, from: bindings.map(&:from).min, to: bindings.map(&:to).max)
+    end
   end
 
   # What Pedant reads of a service. A later file's ports, volumes and networks
   # are added to the earlier ones', as compose merges them, unless it marks
   # them !override. Anything else it sets replaces the earlier setting, and
   # !reset removes one.
-  SETTINGS = %w[ image build profiles container_name network_mode ].freeze
+  SETTINGS = %w[ image profiles container_name network_mode ].freeze
   ADDED = %w[ ports volumes networks ].freeze
+
+  # services are those it deploys, by name. notes say what Pedant doesn't
+  # follow, and problems what would stop compose reading the files.
+  attr_reader :services, :claims, :notes, :problems
 
   # paths are the compose files from the top of the repo, in order. variables
   # is called the first time a value has a variable in it, for the
   # Deployments::Variables to fill it in from.
   def initialize(checkout, commit, paths, profiles: [], variables: -> { Deployments::Variables.new })
     @checkout, @commit, @paths, @profiles, @variables_source = checkout, commit, paths, profiles.map(&:to_s), variables
-  end
-
-  # The services it deploys, by name.
-  def services
     read
-    @services
-  end
-
-  def claims
-    read
-    @claims
-  end
-
-  # What Pedant doesn't follow.
-  def notes
-    read
-    @notes
-  end
-
-  # What would stop compose reading the files.
-  def problems
-    read
-    @problems
   end
 
   private
     def read
-      return if @services
-
       @notes, @problems = [], []
       services, volumes, networks = merged
       services = services.reject { |_name, service| (wanted = Array(service["profiles"]).map(&:to_s)).any? && (wanted & @profiles).none? }
@@ -150,8 +141,8 @@ class Deployments::Compose
       claims = services.sort.flat_map do |name, service|
         container = filled(service["container_name"])
         bindings = service.fetch("ports", []).filter_map { |port| binding_for(port) }.uniq
-        [ (Claim.new(kind: "container_name", value: container, service: name) if container),
-          *bindings.map { |binding| Claim.new(kind: "port", value: binding, service: name) } ].compact
+        ports = bindings.map { |binding| Claim.new(kind: "port", value: binding, service: name) }
+        container ? [ Claim.new(kind: "container_name", value: container, service: name), *ports ] : ports
       end
       claims + created(volumes.slice(*mounted(services)), "volume") + created(networks.slice(*joined(services)), "network")
     end

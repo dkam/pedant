@@ -8,7 +8,7 @@
 class Deployments::Collision < ApplicationRecord
   self.table_name = "deployment_collisions"
 
-  KINDS = Deployments::Clashes::VERBS.keys.freeze
+  KINDS = Deployments::Clashes::KINDS.keys.freeze
 
   has_many :alerts, foreign_key: :collision_id, inverse_of: :collision, dependent: :nullify
 
@@ -17,15 +17,13 @@ class Deployments::Collision < ApplicationRecord
 
   scope :unresolved, -> { where(resolved_at: nil) }
 
-  delegate :title, :message, :resolved_title, to: :clash
-
   # Opens a collision for each clash that isn't open yet, and resolves the
   # open ones that are gone. Nothing on a host is resolved while what its
   # deploy files declare isn't all known (Desired#settled_on?), since a clash
   # missing then is missing only from Pedant's reading.
   def self.check!(desired = Deployments::Desired.new, now: Time.current)
     still_open = unresolved.index_by(&:identity)
-    found = Deployments::Clashes.new(desired).to_a.index_by { |clash| [ clash.host, clash.kind, clash.value ] }
+    found = Deployments::Clashes.new(desired).to_a.index_by(&:identity)
 
     found.each do |identity, clash|
       if (collision = still_open[identity])
@@ -38,10 +36,10 @@ class Deployments::Collision < ApplicationRecord
     still_open.except(*found.keys).each_value { |collision| collision.resolve!(now) if desired.settled_on?(collision.host) }
   end
 
+  # The alert, or nil if another check opened it first.
   def self.open!(clash, now)
     transaction do
-      collision = create!(host: clash.host, kind: clash.kind, value: clash.value, claimants: clash.claimants, opened_at: now)
-      collision.alerts.create!(kind: "collision", title: collision.title, message: collision.message)
+      create!(**clash.to_h, opened_at: now).alerts.create!(kind: "collision", title: clash.title, message: clash.message)
     end
   rescue ActiveRecord::RecordNotUnique
     # Another check opened it first.
@@ -55,14 +53,11 @@ class Deployments::Collision < ApplicationRecord
   def resolve!(now)
     transaction do
       if self.class.unresolved.where(id: id).update_all(resolved_at: now, updated_at: now) == 1
-        alerts.create!(kind: "collision_resolved", title: resolved_title, message: "It was for #{open_for(now)}.")
+        alerts.create!(kind: "collision_resolved", title: clash.resolved_title, message: "It was for #{open_for(now - opened_at)}.")
       end
     end
   end
 
   private
-    def open_for(now)
-      minutes = ((now - opened_at) / 60).round
-      minutes.zero? ? "under a minute" : Uptime.duration_in_words(minutes * 60)
-    end
+    def open_for(seconds) = seconds < 30 ? "under a minute" : Uptime.to_the_minute(seconds)
 end

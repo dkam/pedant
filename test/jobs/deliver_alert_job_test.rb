@@ -36,9 +36,8 @@ class DeliverAlertJobTest < ActiveJob::TestCase
 
   test "a collision is sent at high priority, with a link to the deployments page" do
     channel = ntfy_channel!
-    collision = Deployments::Collision.create!(host: "hetz01", kind: "name", value: "shelflife", opened_at: Time.current,
-      claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ])
-    alert = collision.alerts.create!(kind: "collision", title: collision.title, message: collision.message)
+    alert = Deployments::Collision.open!(Deployments::Clashes::Clash.new(host: "hetz01", kind: "name", value: "shelflife",
+      claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ]), Time.current)
     request = stub_request(:post, AlertChannels::NTFY_URL).with(
       headers: { "Title" => "hetz01: shelflife is declared twice", "Priority" => "high", "Tags" => "warning",
                  "Click" => "http://pedant.test/deployments" })

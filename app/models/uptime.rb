@@ -18,4 +18,8 @@ module Uptime
     end
     words.any? ? words.to_sentence(locale: false) : "0 seconds"
   end
+
+  # "1 hour and 10 minutes": rounded to the minute, as an outage or a
+  # collision says how long it lasted.
+  def self.to_the_minute(seconds) = duration_in_words((seconds / 60).round * 60)
 end

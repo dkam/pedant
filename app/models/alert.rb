@@ -17,4 +17,14 @@ class Alert < ApplicationRecord
   def deliver_later
     AlertChannel.enabled.find_each { |channel| DeliverAlertJob.perform_later(self, channel) }
   end
+
+  # Where it points, in Pedant: its monitor's page, or for a collision the
+  # deployments page. Nil for a test.
+  def path
+    if monitor_id
+      Rails.application.routes.url_helpers.monitor_path(monitor_id)
+    elsif collision_id
+      Rails.application.routes.url_helpers.deployments_path
+    end
+  end
 end

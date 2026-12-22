@@ -29,15 +29,9 @@ class AlertChannel < ApplicationRecord
   def latest_delivery = deliveries.order(:attempted_at, :id).last
   def failing? = latest_delivery&.status == "failed"
 
-  # Back to the monitor, or for a collision the deployments page, from the
-  # address the settings were saved at.
+  # Where the alert points (Alert#path), from the address the settings were
+  # saved at.
   def link_for(alert)
-    return if settings["link_base"].blank?
-
-    if alert.monitor_id
-      "#{settings["link_base"]}/monitors/#{alert.monitor_id}"
-    elsif alert.collision_id
-      "#{settings["link_base"]}/deployments"
-    end
+    "#{settings["link_base"]}#{alert.path}" if settings["link_base"].present? && alert.path
   end
 end
