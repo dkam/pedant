@@ -1,14 +1,67 @@
 # Pedant
 
-A fleet app for a few Docker hosts: what runs where, at which version, and
-whether it's up. Named for its most common message: "well, actually, misc01 is
-running 1.12.2, and git says 1.12.3."
+☝️🤓 erm, akshually
 
-It does what Uptime Kuma does, with every monitor and status page defined in
-git, and it's growing into a dashboard over
-[doco-cd](https://github.com/kimdre/doco-cd). It was built for Booko's fleet,
-but nothing in it is Booko's: the monitors, pages and hosts all come from your
-own stacks repos and Pedant's settings. It does assume a few things:
+Pedant helps you keep your Docker Compose stacks up, and up to date. It alerts
+you when one goes down, and shows you which have updates waiting.
+
+## Manage and monitor your Docker Compose stacks
+
+Keep your Docker Compose files and your monitoring in git, and change what's
+deployed with a pull request. [doco-cd](https://github.com/kimdre/doco-cd) on
+each host makes it real, and Pedant checks that it did: "well, actually, misc01
+is running 1.12.2, and git says 1.12.3."
+
+```
+booko-services/
+  .doco-cd.hetz01.yml
+  grab01/pedant/compose.yaml
+  hetz01/splat-booko/compose.yml
+shelflife-infra/
+  .doco-cd.hetz01.yml
+  hetz01/shelflife/
+    compose.yaml
+    monitors.yml
+    secrets/app.sops.env
+```
+
+Here are two stacks repos, *booko-services* and *shelflife-infra*. The host
+`grab01` runs Pedant, and `hetz01` runs Splat from one repo and ShelfLife from
+the other. ShelfLife has a compose file, a secrets file encrypted with SOPS, and
+a `monitors.yml`, which defines the monitoring it needs:
+
+```yaml
+monitors:
+  # At the origin, so a CDN outage doesn't count against hetz01.
+  shelflife:
+    name: ShelfLife
+    http: https://origin.example.com/up
+  # Via the CDN, the way a visitor gets there.
+  shelflife_public:
+    name: ShelfLife via the CDN
+    http: https://www.example.com/up
+```
+
+Several repos can deploy to a host, but one owns it. That repo holds the host's
+doco-cd, and so the list of repos the host polls. Here, `booko-services` owns
+`hetz01`:
+
+```
+booko-services (owns the host)         shelflife-infra (a tenant)
+  hetz01/doco-cd/                        .doco-cd.hetz01.yml  ← what I want on hetz01
+    compose.yaml                         hetz01/shelflife/
+    poll.yaml  ← which repos hetz01        compose.yaml
+                 will take orders from     monitors.yml
+```
+
+Each host has one age key for SOPS, shared by every repo that deploys to it.
+
+## What it assumes
+
+Pedant does what Uptime Kuma does, with every monitor and status page defined in
+git, and it's growing into a dashboard over doco-cd. It was built for Booko's
+fleet, but nothing in it is Booko's: the monitors, pages and hosts all come from
+your own stacks repos and Pedant's settings. It does assume a few things:
 
 - **Hosts on a [Tailscale](https://tailscale.com) tailnet.** Pushes are taken
   from the tailnet's addresses unless a monitor's `from:` names others.
@@ -44,6 +97,9 @@ own stacks repos and Pedant's settings. It does assume a few things:
   `.doco-cd.<host>.yml` files, beside what it does run, from a
   [fleet reporter](reporter/README.md) on each host. By host, by repo, or by
   image, to see every version of one that runs.
+- **What needs updating:** about once a day, Pedant asks the registries about
+  each image that runs. The stacks page says when a newer release is out, when
+  a tag has been rebuilt since, and when Pedant can't tell.
 - **A read-only MCP server** at `POST /mcp`, so agents can ask what's up.
 - **Sign-in** by a password for one owner, or OIDC.
 
