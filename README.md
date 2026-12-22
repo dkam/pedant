@@ -59,16 +59,19 @@ Each host has one age key for SOPS, shared by every repo that deploys to it.
 ## What it assumes
 
 Pedant does what Uptime Kuma does, with every monitor and status page defined in
-git, and it's growing into a dashboard over doco-cd. It was built for Booko's
-fleet, but nothing in it is Booko's: the monitors, pages and hosts all come from
-your own stacks repos and Pedant's settings. It does assume a few things:
+git, and it's growing into a dashboard over doco-cd. It was built for
+[Booko](https://booko.info)'s fleet, but nothing in it is Booko's: the monitors,
+pages and hosts all come from your own stacks repos and Pedant's settings. It
+does assume a few things:
 
 - **Hosts on a [Tailscale](https://tailscale.com) tailnet.** Pushes are taken
   from the tailnet's addresses unless a monitor's `from:` names others.
 - **Stacks repos in git,** which Pedant clones over ssh with a deploy key of
   its own, or reads from a local path.
-- **For its own heartbeat, a Sentry-compatible endpoint** (Sentry, GlitchTip
-  or Splat) taking cron check-ins, if `SENTRY_DSN` is set.
+- **For its own heartbeat, a Sentry-compatible endpoint**
+  ([Sentry](https://sentry.io), [GlitchTip](https://glitchtip.com) or
+  [Splat](https://github.com/dkam/splat)) taking cron check-ins, if
+  `SENTRY_DSN` is set.
 
 ## What it does
 
