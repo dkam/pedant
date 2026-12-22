@@ -33,7 +33,7 @@ class Deployments::Clashes
 
     def identity = [ host, kind, value ]
 
-    # For the deployments page: the title, and who claims it.
+    # For the stacks page: the title, and who claims it.
     def problem = "#{title}: #{claimants.join(", ")}"
 
     private

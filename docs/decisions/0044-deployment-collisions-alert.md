@@ -3,12 +3,12 @@
 **Date:** 2026-12-09
 **Status:** Proposed
 **Builds on:** ADR 0020 (alerts as built), ADR 0030 (a source is a repo), ADR
-0032 (deployments read from git at the synced commit)
+0032 (deployments read from git at the synced commit), ADR 0048 (the stacks page)
 
 ## Context
 
 ADR 0030 makes the same stack name declared for the same host in two sources
-an error, and `Deployments::Desired` shows it on the deployments page. Nobody
+an error, and `Deployments::Desired` shows it on the stacks page. Nobody
 is told, though, and a name collision isn't a deploy that fails. doco-cd takes
 over a running compose project with the same name and recreates it to its own
 compose (misc01, 2026-11-24: a hand-started `redis-booko` on :6380 was
@@ -21,7 +21,7 @@ second to deploy fails. A volume or network with an explicit `name:` isn't
 prefixed with its project's, so two stacks that both create one share it.
 
 This matters more now that a host can take deploys from more than one repo
-(ADR 0042: shelflife-infra on hetz01, beside booko-services), and could run
+(shelflife-infra on hetz01, beside booko-services), and could run
 more than one doco-cd. Every repo that deploys to a host is root on it, so
 there's no isolation to rely on. A clash has to be noticed.
 
@@ -75,7 +75,7 @@ host, across every source's `.doco-cd.<host>.yml` (`Deployments::Clashes`):
   a profile that isn't enabled claims nothing. A service with no `networks:`
   joins `default`, and one with a `network_mode` joins none.
 - The alert names the host, what's claimed, and every stack and service that
-  claims it. It links to the deployments page, which lists the same clashes
+  claims it. It links to the stacks page, which lists the same clashes
   with its problems.
 - The check runs every minute (`Deployments::CheckCollisionsJob`), reading
   each source at the commit its last sync recorded, as the page does.
@@ -103,19 +103,19 @@ Two checks that overlap both see a collision gone, so it's resolved only if
 it's still open, and only the check that resolves it alerts.
 
 **No reminders.** A collision doesn't get worse while it stays, and it stays
-on the deployments page until it's fixed.
+on the stacks page until it's fixed.
 
 **Only stacks a deploy file declares are seen.** A compose project run by
-hand, such as booko-services' `hetz01/gitea/` or its Caddy, isn't, though
-those hold hetz01's ports 80 and 443 and its shared networks. Seeing them
-needs either the repo's layout (every `<host>/<stack>/compose.*` taken as
-running there), or the running state from the hosts, which the SSH inventory
-(undecided, ADR 0004) or doco-cd's API would give. That's left for when one
-of those is chosen.
+hand, such as booko-services' `hetz01/gitea/`, isn't, though it holds
+hetz01's port 2222. The fleet reporters (ADR 0046) say which containers run,
+but not their ports, volumes or networks. Seeing a clash with what's run by
+hand needs the reporters to send those, or the folder each stack was started
+from, whose compose file could then be read (dkam/pedant#28). That's left for
+later.
 
 ## Alternatives considered
 
-- **Alert on every problem the deployments page shows,** such as a file that
+- **Alert on every problem the stacks page shows,** such as a file that
   doesn't parse or a stack with no compose file. Rejected for now: those stop
   doco-cd deploying, so nothing running changes, and drift will show it. A
   collision changes what runs, or stops it.
@@ -145,7 +145,7 @@ of those is chosen.
     first.
   - It fills in `${VAR}` from the process's environment, which is Pedant's,
     with `SECRET_KEY_BASE` in it. A compose file naming one would put it on
-    the deployments page, unless every call ran with an empty environment.
+    the stacks page, unless every call ran with an empty environment.
   - Pedant's image would need the Docker CLI and the compose plugin, to read
     a handful of fields.
 - **Remember open collisions in the alerts table,** with a key column.
@@ -157,7 +157,7 @@ of those is chosen.
 
 - `Alert` gets two kinds: `collision` and `collision_resolved`. ntfy sends the
   first at high priority. Both channels and the alerts page link to the
-  deployments page, and `recent_alerts` names the host, what's claimed and
+  stacks page, and `recent_alerts` names the host, what's claimed and
   who claims it.
 - The first check after this is deployed alerts every collision that already
   exists, once.

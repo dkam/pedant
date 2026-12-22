@@ -48,8 +48,10 @@ Rails.application.routes.draw do
     post :sync, on: :member
   end
 
-  # What git says each host should run, and later what runs (dkam/pedant#16).
-  resources :deployments, only: :index
+  # What git says each host should run, and what it runs (dkam/pedant#16). It
+  # was at /deployments until ADR 0048.
+  resources :stacks, only: :index
+  get "deployments", to: redirect("/stacks")
 
   # Alerts (ADR 0013): channel settings, a test per channel, and the log.
   resources :alerts, only: :index

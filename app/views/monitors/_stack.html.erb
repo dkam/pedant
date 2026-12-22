@@ -1,0 +1,23 @@
+<%# The stack a monitor is in, and what it runs (Readout::MonitorStacks). %>
+<div data-stack="<%= stack.name %>" class="col-span-full border-t border-rule-faint pt-4">
+  <dt class="text-faint">Stack</dt>
+  <dd>
+    <%= link_to stacks_path(anchor: stack_anchor(stack)), class: "hover:underline" do %><span class="font-medium"><%= stack.name %></span> on <%= stack.host %><% end %>
+    <ul class="mt-2 space-y-1">
+      <% stack.uses.each do |use| %>
+        <li data-image="<%= use.repository %>" data-status="<%= use.service.status %>">
+          <div class="flex items-baseline justify-between gap-4">
+            <span class="min-w-0 wrap-anywhere" title="<%= use.reference %>">
+              <% if use.repository %><%= File.basename(use.repository) %> <span data-version class="font-mono font-medium"><%= use.version %></span><% else %><span class="text-faint">No image name</span><% end %>
+              <%= labelled_version(use) %>
+              <span class="text-xs text-faint"><%= use.service.name %></span>
+              <%= image_update(use.service.containers) %>
+            </span>
+            <span class="max-w-1/2 shrink-0 text-right"><%= use_status(use) %></span>
+          </div>
+          <% if use.service.status == :differs %><p class="text-xs text-warn"><%= well_actually(stack.host, use.service) %></p><% end %>
+        </li>
+      <% end %>
+    </ul>
+  </dd>
+</div>

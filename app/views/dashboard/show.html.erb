@@ -3,7 +3,7 @@
 
 <div class="flex items-baseline justify-between">
   <h1 class="text-2xl font-semibold">Monitors</h1>
-  <% if @monitors.any? %>
+  <% if @readout.monitors.any? %>
     <p class="text-sm text-soft">
       <%= dashboard_counts(@readout.counts, hidden: @readout.hidden) %>
     </p>
@@ -31,45 +31,26 @@
     Monitors are defined in a <code class="font-mono">monitors.yml</code> in your stacks repo.
     <%= link_to "Add the repo's checkout as a source", settings_path, class: "underline" %> and Pedant will read it.
   </div>
-<% elsif @monitors.none? %>
+<% elsif @readout.hosts.none? %>
   <p class="mt-8 text-sm text-soft">No monitors defined yet. Add some to a <code class="font-mono">monitors.yml</code>.</p>
 <% else %>
-  <div class="mt-6 overflow-hidden rounded-lg border border-rule bg-surface">
-    <table class="w-full text-sm">
-      <thead class="bg-canvas text-left text-xs uppercase tracking-wide text-faint">
-        <tr>
-          <th class="px-4 py-2">Monitor</th>
-          <th class="px-4 py-2">State</th>
-          <th class="hidden px-4 py-2 sm:table-cell">Since</th>
-          <th class="hidden px-4 py-2 md:table-cell">Down in 24h</th>
-          <th class="hidden px-4 py-2 md:table-cell">Latest</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-rule-faint">
-        <% @monitors.each do |monitor| %>
-          <tr data-monitor="<%= monitor.key %>">
-            <td class="px-4 py-3">
-              <%= link_to monitor.name, monitor_path(monitor), class: "font-medium hover:underline" %>
-              <div class="max-w-xs truncate text-xs text-faint sm:max-w-md"><%= monitor_target(monitor) %></div>
-              <% if monitor.hidden? %>
-                <div class="text-xs text-faint">Hidden <%= hidden_in_words(monitor) %>: <%= monitor.last_message %></div>
-              <% elsif monitor.state != "up" && monitor.last_message.present? %>
-                <div class="text-xs text-bad"><%= monitor.last_message %></div>
-              <% elsif monitor.retrying? %>
-                <div class="text-xs text-warn">Retrying (<%= monitor.consecutive_failures %> of <%= monitor.retries %>): <%= monitor.last_message %></div>
-              <% end %>
-            </td>
-            <td class="px-4 py-3"><%= render "monitors/state", state: monitor.hidden? ? "hidden" : monitor.state %></td>
-            <td class="hidden px-4 py-3 text-soft sm:table-cell">
-              <%= monitor.state_changed_at ? time_ago_in_words(monitor.state_changed_at) : "–" %>
-            </td>
-            <td class="hidden px-4 py-3 text-soft md:table-cell"><%= @readout.flaps(monitor) %></td>
-            <td class="hidden px-4 py-3 text-soft md:table-cell"><%= monitor.last_value ? monitor.format_value(monitor.last_value) : (monitor.last_latency_ms ? "#{monitor.last_latency_ms} ms" : "–") %></td>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
-  </div>
+  <% if @readout.attention.any? %>
+    <section data-attention class="mt-6">
+      <h2 class="text-lg font-semibold">Needs attention</h2>
+      <div class="mt-3 overflow-hidden rounded-lg border border-rule bg-surface">
+        <%= render "dashboard/monitors", monitors: @readout.attention, show_stack: true %>
+      </div>
+    </section>
+  <% end %>
+
+  <% @readout.hosts.each do |host, stacks| %>
+    <section data-host="<%= host %>" class="mt-8">
+      <h2 class="text-lg font-semibold"><%= host || "Not on one host" %></h2>
+      <div class="mt-3 divide-y divide-rule-faint overflow-hidden rounded-lg border border-rule bg-surface">
+        <%= render partial: "dashboard/stack", collection: stacks %>
+      </div>
+    </section>
+  <% end %>
 <% end %>
 
 <% if @status_pages.any? %>

@@ -29,6 +29,7 @@ class Deployments::Desired
   # couldn't read a remote's checkout. A path source with no commit isn't a git
   # checkout, so it has none.
   Read = Data.define(:source, :commit_sha, :note, :settled)
+
   def initialize(sources = Source.order(:name))
     @sources = sources
   end
@@ -55,14 +56,25 @@ class Deployments::Desired
   # runs is as it was, and only Pedant's reading of it is missing.
   def settled_on?(host) = reads.all?(&:settled) && !@hosts_with_problems.include?(host)
 
+  # The folders in a source that have a compose file and that no deploy file
+  # deploys: stacks started by hand, or no longer in use. Like monitors.yml
+  # files, not the ones in hidden folders.
+  def undeployed(source)
+    deployed = hosts.flat_map(&:stacks).select { |stack| stack.source == source }.map(&:working_dir)
+    @files.fetch(source, []).reject { |path| path.match?(/(\A|\/)\./) || COMPOSE_FILES.exclude?(File.basename(path)) }
+      .map { |path| File.dirname(path) }.uniq.sort
+      .reject { |folder| Pathname(folder).ascend.any? { |path| deployed.include?(path.to_s) } }
+  end
+
   private
     def read
       return if @reads
 
-      @reads, @problems, stacks, host_names, @hosts_with_problems = [], [], [], Set.new, Set.new
+      @reads, @problems, @files, stacks, host_names, @hosts_with_problems = [], [], {}, [], Set.new, Set.new
       @sources.each do |source|
         read, files = read_source(source)
         @reads << read
+        @files[source] = files.to_a
         files&.each do |file|
           if file.match?(UNTARGETED)
             @problems << "#{source.name}: #{file} names no host, so its stacks aren't shown. Name it .doco-cd.<host>.yml"

@@ -471,4 +471,46 @@ class SourceTest < ActiveSupport::TestCase
     assert_equal [ nil, nil ], [ source.commit_sha, source.dirty ]
     assert_equal [ "splat" ], source.monitors.pluck(:key)
   end
+
+  # Which host a push monitor reports on (ADR 0046).
+  test "a push monitor can report what a host runs" do
+    source = monitor_source("monitors.yml" => { "misc01-fleet" => reporter("misc01") })
+
+    source.sync!
+
+    assert_empty source.sync_error_list
+    assert_equal "misc01", source.monitors.sole.reports
+    assert_equal [ source.monitors.sole ], Uptime::Monitor.reporters.to_a
+  end
+
+  test "reports: is checked, and only goes on a push monitor" do
+    source = monitor_source("monitors.yml" => {
+      "a-list" => reporter([ "misc01" ]), "a-path" => reporter("../misc01"), "empty" => reporter(""),
+      "site" => { "http" => "http://site.local/", "reports" => "misc01" }
+    })
+
+    source.sync!
+
+    assert_empty source.monitors
+    assert_equal 3, source.sync_error_list.grep(/reports must be the host whose containers it reports/).size
+    assert_includes source.sync_error_list, "monitors.yml: site: unknown field for a http monitor: reports"
+  end
+
+  test "a host is reported by one monitor, in this repo or another" do
+    source = monitor_source("monitors.yml" => { "first" => reporter("misc01"), "second" => reporter("misc01"), "other-host" => reporter("hetz01") })
+    other = monitor_source({ "monitors.yml" => { "third" => reporter("misc01") } }, "other")
+
+    [ source, other ].each(&:sync!)
+
+    assert_equal [ "monitors.yml: second: reports misc01, as first already does" ], source.sync_error_list
+    assert_equal %w[ first other-host ], source.monitors.pluck(:key).sort
+    assert_equal [ "monitors.yml: third: reports misc01, as first in koti already does" ], other.sync_error_list
+  end
+
+  private
+    def reporter(host)
+      @reporters = @reporters.to_i + 1
+      _token, digest = push_token("reporter #{@reporters}")
+      { "push" => digest, "interval" => "1m", "reports" => host }
+    end
 end

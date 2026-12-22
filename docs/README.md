@@ -219,3 +219,53 @@ without Gitea access. The issue remains the place for discussion.
   create. Once when it appears and once when it's gone, and nothing is
   resolved while a source can't be read. Stacks run by hand, and open PRs,
   come later.
+- [`decisions/0045-front-page-by-stack.md`](decisions/0045-front-page-by-stack.md)
+  makes the front page what needs attention, worst first, then every stack by
+  host. A stack is a folder in a source, and stacks stay put when their state
+  changes.
+- [`decisions/0046-each-host-reports-what-it-runs.md`](decisions/0046-each-host-reports-what-it-runs.md)
+  has a fleet reporter on each host push its containers to Pedant each minute,
+  through a push monitor with `reports:`. The stacks page compares that with
+  git. The reporter never gets Docker's socket, or `inspect`, so it can't read
+  a secret.
+- [`decisions/0047-values-read-by-http-checks.md`](decisions/0047-values-read-by-http-checks.md)
+  lets an http monitor read a number from its JSON answer, judged against
+  limits and a forecast as a push's value is. A service that already reports
+  how full it is needs nothing to push it.
+- [`decisions/0048-stacks-page-groupings.md`](decisions/0048-stacks-page-groupings.md)
+  renames the deployments page to Stacks, and groups it by host, source or
+  image. It settles the words: source, stack, host, deployment. There's no
+  "product" above a stack, because the repo already says it.
+- [`decisions/0049-list-stacks-over-mcp.md`](decisions/0049-list-stacks-over-mcp.md)
+  adds a seventh MCP tool, `list_stacks`: the stacks page by host, over MCP.
+  For each host, its stacks' services with the image git names and the status
+  the page shows, and what runs that nothing declares. Each container gives
+  only what its fleet reporter picked out.
+- [`decisions/0050-a-monitors-page-shows-its-stack.md`](decisions/0050-a-monitors-page-shows-its-stack.md)
+  puts a monitor's stack on its page, with the version of each image that runs
+  and where that isn't what git says. The stack is the folder the monitor's
+  file is in, so one in the file at the top of a repo shows none.
+- [`decisions/0051-newer-images.md`](decisions/0051-newer-images.md)
+  has Pedant ask each registry, once a day, what's newer than each image that
+  runs: a newer release, or a rebuild under the same tag. It's beside the
+  version on the stacks and monitor pages, in blue, since it isn't a fault.
+  "Can't tell" is always said, and nothing alerts.
+- [`decisions/0052-a-monitor-can-read-anothers-answer.md`](decisions/0052-a-monitor-can-read-anothers-answer.md)
+  adds `reads:` monitors, which judge the answer an http monitor got, as
+  Zabbix's dependent items do: one request to tuber's `/status`, and its
+  memory and disk each a monitor of their own. While that monitor gets no
+  answer, its readers are unknown, so a restart alerts once.
+- [`decisions/0053-list-updates-over-mcp.md`](decisions/0053-list-updates-over-mcp.md)
+  adds an eighth MCP tool, `list_updates`: which running images are out of
+  date, once for each image, with each place it runs and the repo and folder a
+  pull request would change. A current image is counted, and "can't tell" is
+  listed.
+- [`decisions/0054-pedant-says-when-its-out-of-date.md`](decisions/0054-pedant-says-when-its-out-of-date.md)
+  has Pedant find itself among what the hosts report, by its revision label,
+  and say when a newer Pedant is out: in `about`, first in the MCP server's
+  instructions, and beside its version in the footer. Its own tag is asked
+  about every hour.
+- [`decisions/0055-a-restart-is-pedants-own-outage.md`](decisions/0055-a-restart-is-pedants-own-outage.md)
+  makes a restart, however short, count as Pedant's own outage, as ADR 0012
+  said it should: the 0.22.0 deploy lost a push from wss01 and alerted on it.
+  The scheduler's clock records when the process that ticked it booted.

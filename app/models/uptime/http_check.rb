@@ -3,18 +3,30 @@ require "net/http"
 # One HTTP check: GET the target, follow redirects, and compare the final
 # status with what the monitor expects. With expect_body or expect_json, the
 # body of a good answer is checked too (Kuma's keyword and json-query monitors).
+# With a value, a number is read from it (ADR 0047), for the monitor to judge.
+# Uptime::BodyCheck does both.
+#
+# With keep_answer, a good answer is kept after the check, for the monitors
+# that read it (ADR 0052).
 class Uptime::HttpCheck
   MAX_REDIRECTS = 5
-  # Only read when a body check needs it, and never past this.
+  # Only read when a body check or a reader needs it, and never past this.
   MAX_BODY = 1.megabyte
 
-  def initialize(target:, timeout:, options:)
+  # An answer whose status was good: its body, and what the monitor's own
+  # expect_body or expect_json found wrong with it (nil if nothing).
+  Answer = Data.define(:body, :problem)
+
+  # The answer, after #call: nil unless keep_answer, or if the status wasn't good.
+  attr_reader :answer
+
+  def initialize(target:, timeout:, options:, keep_answer: false)
     @target = target
     @timeout = timeout
     @expect = parse_expected(options.fetch("expect_status", "200-299"))
     @tls_verify = options.fetch("tls_verify", true)
-    @expect_body = options["expect_body"]
-    @expect_json = options["expect_json"]
+    @body_check = Uptime::BodyCheck.new(options)
+    @keep_answer = keep_answer
   end
 
   def call
@@ -23,13 +35,18 @@ class Uptime::HttpCheck
     latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
     status = response.code.to_i
 
-    problem = if @expect.none? { |range| range.cover?(status) }
-      "HTTP #{status}"
+    if @expect.none? { |range| range.cover?(status) }
+      problem = "HTTP #{status}"
     else
-      body_problem(body)
+      problem = @body_check.problem(body)
+      @answer = Answer.new(body: body, problem: problem) if @keep_answer
+      # Read even when the body is wrong some other way, so its history has
+      # no gap.
+      value, value_problem = @body_check.value(body) if @body_check.value?
+      problem ||= value_problem
     end
 
-    Uptime::Result.new(status: problem ? "down" : "up", latency_ms: latency_ms, message: problem)
+    Uptime::Result.new(status: problem ? "down" : "up", latency_ms: latency_ms, message: problem, value: value)
   rescue BodyTooLarge
     down "Body larger than #{MAX_BODY / 1.megabyte} MB"
   rescue TooManyRedirects
@@ -55,7 +72,7 @@ class Uptime::HttpCheck
           verify_mode: @tls_verify ? OpenSSL::SSL::VERIFY_PEER : OpenSSL::SSL::VERIFY_NONE,
           open_timeout: @timeout, read_timeout: @timeout, write_timeout: @timeout, ssl_timeout: @timeout) do |http|
         http.request(Net::HTTP::Get.new(uri, "User-Agent" => "Pedant/#{Pedant::VERSION}")) do |response|
-          body = read_body(response) if @expect_body || @expect_json
+          body = read_body(response) if @keep_answer || @body_check.reads_body?
         end
       end
 
@@ -73,33 +90,6 @@ class Uptime::HttpCheck
         raise BodyTooLarge if body.bytesize > MAX_BODY
       end
       body
-    end
-
-    def body_problem(body)
-      if @expect_body && !body.to_s.b.include?(@expect_body.b)
-        "Body doesn't contain #{@expect_body.inspect}"
-      elsif @expect_json
-        json_problem(body)
-      end
-    end
-
-    # The first path whose value isn't the expected one, if any. A path is
-    # keys and array indexes joined with dots: workers.0.alive.
-    def json_problem(body)
-      document = JSON.parse(body.to_s)
-      @expect_json.each do |path, expected|
-        found = path.split(".").reduce([ document ]) do |(node), step|
-          if node.is_a?(Hash) && node.key?(step) then [ node[step] ]
-          elsif node.is_a?(Array) && step.match?(/\A\d+\z/) && step.to_i < node.size then [ node[step.to_i] ]
-          else break nil
-          end
-        end
-        return "#{path} is missing" if found.nil?
-        return "#{path} is #{found.first.to_json}, expected #{expected.to_json}" unless found.first == expected
-      end
-      nil
-    rescue JSON::ParserError
-      "Body isn't JSON"
     end
 
     def down(message)

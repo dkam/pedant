@@ -36,8 +36,12 @@
   --color-bad-wash: light-dark(var(--color-red-100), color-mix(in oklab, var(--color-red-400) 15%, transparent));
   --color-warn: light-dark(var(--color-amber-800), var(--color-amber-300));
   --color-warn-wash: light-dark(var(--color-amber-100), color-mix(in oklab, var(--color-amber-400) 15%, transparent));
+  /* News that isn't a fault, such as a newer release (ADR 0051). */
+  --color-info: light-dark(var(--color-blue-800), var(--color-blue-300));
 
-  /* A chart's limit lines: mid-tones, which read on either ground. */
+  /* A chart's limit lines, and a stack's dot: mid-tones, which read on either
+     ground. */
+  --color-good-line: var(--color-green-500);
   --color-bad-line: var(--color-red-400);
   --color-warn-line: var(--color-amber-400);
 }

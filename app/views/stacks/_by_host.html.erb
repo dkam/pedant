@@ -1,0 +1,23 @@
+<% readout.hosts.each do |host| %>
+  <section data-host="<%= host.name %>" class="mt-8">
+    <div class="flex items-baseline gap-3">
+      <h2 class="text-lg font-semibold"><%= host.name %></h2>
+      <% if host.reporting? %>
+        <span class="text-xs text-faint">reported <%= time_ago_in_words(host.running.reported_at) %> ago</span>
+      <% elsif host.running %>
+        <span data-unknown class="text-xs text-warn">
+          <%= host.running.reported_at ? "unknown: it last reported #{time_ago_in_words(host.running.reported_at)} ago" : "unknown: it hasn't reported yet" %>
+        </span>
+      <% elsif readout.reporters? %>
+        <span class="text-xs text-faint">nothing reports what it runs</span>
+      <% end %>
+    </div>
+
+    <% if host.stacks.any? %>
+      <%= render "stacks/table", stacks: host.stacks, grouping: "host" %>
+    <% else %>
+      <p class="mt-2 text-sm text-soft"><%= host.declared ? "Its deploy file declares no stacks." : "No source has a deploy file for it." %></p>
+    <% end %>
+    <%= render "stacks/undeclared", host: host, named: false if host.undeclared.any? %>
+  </section>
+<% end %>

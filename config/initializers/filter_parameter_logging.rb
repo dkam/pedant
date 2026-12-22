@@ -6,5 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   # The setup code (ADR 0009) and the OIDC authorization code.
-  :code
+  :code,
+  # What a host runs (ADR 0046): no secret, but pages of it every minute.
+  /\Areport\z/
 ]

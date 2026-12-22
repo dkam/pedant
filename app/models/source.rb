@@ -23,17 +23,21 @@ class Source < ApplicationRecord
   KEY = /\A[a-z0-9][a-z0-9_-]*\z/
   KINDS = Uptime::Monitor::KINDS
   FIELDS = {
-    "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify remind_every ],
+    "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify value remind_every ],
     "tcp" => %w[ name interval timeout retries remind_every ],
     "tls" => %w[ name interval timeout retries remind_every warn_within down_within ],
-    "push" => %w[ name interval schedule timezone grace max_runtime value from remind_every ]
+    "push" => %w[ name interval schedule timezone grace max_runtime value from reports remind_every ],
+    # A reader judges another monitor's answer, so it has no interval or
+    # timeout of its own (ADR 0052).
+    "reads" => %w[ name retries expect_body expect_json value remind_every ]
   }.freeze
   DEFAULTS = {
     "http" => { "interval" => 60, "timeout" => 10, "retries" => 1, "expect_status" => "200-299", "tls_verify" => true, "remind_every" => 86_400 },
     "tcp" => { "interval" => 60, "timeout" => 10, "retries" => 1, "remind_every" => 86_400 },
     # A certificate changes slowly: hourly is plenty (ADR 0043).
     "tls" => { "interval" => 3600, "timeout" => 10, "retries" => 1, "remind_every" => 86_400, "warn_within" => 1_209_600, "down_within" => 604_800 },
-    "push" => { "grace" => 60, "remind_every" => 86_400 }
+    "push" => { "grace" => 60, "remind_every" => 86_400 },
+    "reads" => { "retries" => 1, "remind_every" => 86_400 }
   }.freeze
   MIN_INTERVAL = 20
   DIGEST = /\Asha256:[0-9a-f]{64}\z/
@@ -44,10 +48,15 @@ class Source < ApplicationRecord
   # A host on its own, for a tls monitor on port 443.
   HOST = /\A(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])\z/
   VALUE_FIELDS = %w[ label unit warn_above warn_below down_above down_below forecast ].freeze
+  # An http monitor's value also says where in the answer it is (ADR 0047).
+  HTTP_VALUE_FIELDS = [ "json", *VALUE_FIELDS ].freeze
   FORECAST_FIELDS = %w[ reaches down_within warn_within ].freeze
   # 30s, 5m, 3h, 1d, or plain seconds.
   DURATION = /\A(\d+)\s*(s|m|h|d)\z/
   DURATION_UNITS = { "s" => 1, "m" => 60, "h" => 3600, "d" => 86_400 }.freeze
+
+  # A host as .doco-cd.<host>.yml names it, for a push monitor's reports:.
+  REPORTED_HOST = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
 
   # A status page (ADR 0040): its title, its own host, and its lines.
   PAGE_FIELDS = %w[ title host lines ].freeze
@@ -191,6 +200,7 @@ class Source < ApplicationRecord
       entries = {}
       pages = {}
       tokens = {}
+      reporters = {}
       unreadable = { all: false, files: [], page_files: [], keys: [] }
 
       if (problem = unreadable_checkout)
@@ -215,7 +225,7 @@ class Source < ApplicationRecord
         found&.each do |key, entry|
           key = key.to_s
           definition, problems = definition_for(key, entry)
-          problems += token_problems(definition, tokens) if problems.none? && definition[:kind] == "push"
+          problems += token_problems(definition, tokens) + reporter_problems(definition, reporters) if problems.none? && definition[:kind] == "push"
 
           if entries.key?(key)
             errors_found << "#{file}: #{key} is already defined in #{entries[key].last}"
@@ -224,12 +234,42 @@ class Source < ApplicationRecord
             unreadable[:keys] << key
           else
             entries[key] = [ definition, file ]
-            tokens[definition[:target]] = key if definition[:kind] == "push"
+            if definition[:kind] == "push"
+              tokens[definition[:target]] = key
+              reporters[definition[:options]["reports"]] = key if definition[:options].key?("reports")
+            end
           end
         end
       end
 
+      # Once every file is read, since a reader's monitor may be in any of them.
+      reader_problems(entries, unreadable).each do |key, problem|
+        errors_found << "#{entries.delete(key).last}: #{key}: #{problem}"
+        unreadable[:keys] << key
+      end
+
       [ entries, pages, unreadable ]
+    end
+
+    # A reader reads an http monitor in this repo (ADR 0052): one this sync
+    # read, or one kept as it was because its entry or file couldn't be.
+    def reader_problems(entries, unreadable)
+      entries.filter_map do |key, (definition, _file)|
+        next unless definition[:kind] == "reads"
+
+        read = definition[:target]
+        kind = entries[read]&.first&.fetch(:kind) || kept_monitor(read, unreadable)&.kind
+        if kind.nil? then [ key, "reads #{read}, which isn't a monitor in this repo" ]
+        elsif kind != "http" then [ key, "reads #{read}, a #{kind} monitor: only an http monitor's answer can be read" ]
+        end
+      end
+    end
+
+    # An active monitor this sync leaves as it was, because its entry or its
+    # whole file couldn't be read.
+    def kept_monitor(key, unreadable)
+      monitor = monitors.active.find_by(key: key)
+      monitor if monitor && (unreadable[:keys].include?(key) || unreadable[:files].include?(monitor.defined_in))
     end
 
     # Why the checkout can't be read at all, if it can't. An empty directory
@@ -392,6 +432,7 @@ class Source < ApplicationRecord
       when "tcp" then tcp_problems(target, settings)
       when "tls" then tls_problems(target, settings)
       when "push" then push_problems(target, entry, settings)
+      when "reads" then reads_problems(target, settings)
       end
       problems << "remind_every must be a duration of at least 5 minutes, or never" unless settings["remind_every"].nil? || (settings["remind_every"].is_a?(Integer) && settings["remind_every"] >= 300)
 
@@ -400,7 +441,7 @@ class Source < ApplicationRecord
         kind: kind, target: target,
         interval: settings["interval"],
         timeout: settings.fetch("timeout", 0), retries: settings.fetch("retries", 0), grace: settings.fetch("grace", 0),
-        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "remind_every", "warn_within", "down_within")
+        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "reports", "remind_every", "warn_within", "down_within")
       }
       [ definition, problems ]
     end
@@ -411,8 +452,35 @@ class Source < ApplicationRecord
       problems.concat timing_problems(settings)
       problems << "expect_status must look like 200-299, 401" unless settings["expect_status"].to_s.match?(/\A\s*\d{3}(-\d{3})?(\s*,\s*\d{3}(-\d{3})?)*\s*\z/)
       problems << "tls_verify must be true or false" unless [ true, false ].include?(settings["tls_verify"])
+      problems + body_problems(settings)
+    end
+
+    # A reader (ADR 0052): the key of the monitor whose answer it reads, which
+    # #reader_problems checks once every file is read, and what it reads.
+    def reads_problems(target, settings)
+      problems = []
+      problems << "reads must be the key of an http monitor in this repo" unless target.match?(KEY)
+      problems.concat whole_numbers(settings, %w[ retries ])
+      if (settings.keys & %w[ expect_body expect_json value ]).empty?
+        problems << "a reader needs value:, expect_json: or expect_body:, to say what it reads in the answer"
+      end
+      problems + body_problems(settings)
+    end
+
+    # What an http monitor, or a reader, expects of an answer's body.
+    def body_problems(settings)
+      problems = []
       problems << "expect_body must be the text to find" if settings.key?("expect_body") && !(settings["expect_body"].is_a?(String) && settings["expect_body"].present?)
       problems.concat expect_json_problems(settings["expect_json"]) if settings.key?("expect_json")
+      problems.concat http_value_problems(settings["value"]) if settings.key?("value")
+      problems
+    end
+
+    def http_value_problems(value)
+      problems = value_problems(value, fields: HTTP_VALUE_FIELDS)
+      if value.is_a?(Hash) && !(value["json"].is_a?(String) && value["json"].match?(JSON_PATH))
+        problems << "value needs json: where in the answer its number is, as keys joined with dots, such as queues.fetch.waiting"
+      end
       problems
     end
 
@@ -483,6 +551,9 @@ class Source < ApplicationRecord
       problems.concat whole_numbers(settings, %w[ max_runtime ]) if settings.key?("max_runtime")
       problems.concat value_problems(settings["value"]) if settings.key?("value")
       problems.concat from_problems(settings["from"]) if settings.key?("from")
+      if settings.key?("reports") && !(settings["reports"].is_a?(String) && settings["reports"].match?(REPORTED_HOST))
+        problems << "reports must be the host whose containers it reports, such as misc01"
+      end
       problems
     end
 
@@ -506,11 +577,11 @@ class Source < ApplicationRecord
       []
     end
 
-    def value_problems(value)
+    def value_problems(value, fields: VALUE_FIELDS)
       return [ "value should be a map (label, unit, and limits)" ] unless value.is_a?(Hash)
 
       problems = []
-      unknown = value.keys.map(&:to_s) - VALUE_FIELDS
+      unknown = value.keys.map(&:to_s) - fields
       problems << "value has an unknown #{"setting".pluralize(unknown.size)} #{unknown.join(", ")}" if unknown.any?
       limits = value.slice(*VALUE_FIELDS.grep(/_/))
       limits.each { |name, limit| problems << "value #{name} must be a number" unless limit.is_a?(Numeric) }
@@ -556,6 +627,21 @@ class Source < ApplicationRecord
         [ "uses the same push token as #{other}" ]
       elsif (other = Uptime::Monitor.active.where(kind: "push", target: definition[:target]).where.not(source_id: id).includes(:source).first)
         [ "uses the same push token as #{other.key} in #{other.source.name}" ]
+      else
+        []
+      end
+    end
+
+    # A host's containers are reported by one monitor, in this repo or any
+    # other source (ADR 0046): two would take turns replacing each other's.
+    def reporter_problems(definition, reporters)
+      host = definition[:options]["reports"]
+      if host.nil?
+        []
+      elsif (other = reporters[host])
+        [ "reports #{host}, as #{other} already does" ]
+      elsif (other = Uptime::Monitor.reporters.where.not(source_id: id).includes(:source).find { |monitor| monitor.reports == host })
+        [ "reports #{host}, as #{other.key} in #{other.source.name} already does" ]
       else
         []
       end

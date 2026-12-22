@@ -1,0 +1,27 @@
+<%# A stack in one line, which opens to show its monitors. One with no monitors
+    has nothing to open. The id lets a morphing refresh match it up, and
+    application.js keeps it open through one. %>
+<% line = capture do %>
+  <span class="flex min-w-0 items-center gap-3">
+    <span class="size-2.5 shrink-0 rounded-full <%= stack_dot(stack.state) %>"></span>
+    <span class="whitespace-nowrap font-medium"><%= stack.name %></span>
+    <span class="hidden truncate text-xs text-faint sm:inline"><%= stack.source.name %>: <%= folder(stack.folder) %></span>
+  </span>
+  <span class="flex min-w-0 items-baseline gap-x-4 text-xs">
+    <% if stack.images.any? %>
+      <span data-images class="truncate text-faint"><% stack.images.each_with_index do |image, index| %><%= ", " if index.positive? %><span title="In git: <%= image %>"><%= image_in_short(image) %></span><% end %></span>
+    <% end %>
+    <span data-states class="shrink-0 text-soft"><%= stack.states.any? ? states_in_words(stack.states) : "no monitors" %></span>
+    <span aria-hidden="true" class="w-2 shrink-0 text-faint transition-transform group-open:rotate-90"><%= "›" if stack.monitors.any? %></span>
+  </span>
+<% end %>
+
+<% row = "flex items-center justify-between gap-4 px-4 py-3 text-sm" %>
+<% if stack.monitors.any? %>
+  <details id="<%= stack_id(stack) %>" data-stack="<%= stack.name %>" data-worst="<%= stack.state %>" class="group">
+    <summary class="<%= row %> cursor-pointer list-none hover:bg-canvas group-open:bg-canvas [&::-webkit-details-marker]:hidden"><%= line %></summary>
+    <div class="border-t border-rule-faint"><%= render "dashboard/monitors", monitors: stack.monitors, show_stack: false %></div>
+  </details>
+<% else %>
+  <div id="<%= stack_id(stack) %>" data-stack="<%= stack.name %>" class="<%= row %>"><%= line %></div>
+<% end %>

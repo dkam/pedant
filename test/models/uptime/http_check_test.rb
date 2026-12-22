@@ -123,6 +123,44 @@ class Uptime::HttpCheckTest < ActiveSupport::TestCase
     assert_equal "Body isn't JSON", result.message
   end
 
+  test "a value is read from the answer at its path" do
+    stub_request(:get, URL).to_return(status: 200, body: { state: "primary", queues: [ { waiting: 62.4 } ], max: 100 }.to_json)
+
+    result = check("value" => { "json" => "queues.0.waiting" })
+
+    assert_equal "up", result.status
+    assert_equal 62.4, result.value
+    assert_equal 100, check("value" => { "json" => "max" }).value
+  end
+
+  test "a value that's missing, or isn't a number, is down" do
+    stub_request(:get, URL).to_return(status: 200, body: { state: "primary", full: nil, count: "12", huge: 0 }.to_json.sub(":0", ":1e999"))
+
+    assert_equal [ "down", "waiting is missing", nil ], read("waiting")
+    assert_equal [ "down", "full is null, not a number", nil ], read("full")
+    assert_equal [ "down", %(count is "12", not a number), nil ], read("count")
+    status, message, value = read("huge")
+    assert_equal [ "down", nil ], [ status, value ]
+    assert_match(/not a number/, message)
+
+    stub_request(:get, URL).to_return(status: 200, body: "<html>Bad gateway</html>")
+    assert_equal [ "down", "Body isn't JSON", nil ], read("waiting")
+  end
+
+  test "no value is read from an answer with the wrong status" do
+    stub_request(:get, URL).to_return(status: 503, body: { waiting: 5 }.to_json)
+
+    assert_equal [ "down", "HTTP 503", nil ], read("waiting")
+  end
+
+  test "a value is still read when expect_json is down, so its history has no gap" do
+    stub_request(:get, URL).to_return(status: 200, body: { refused: 3, full: 62.4 }.to_json)
+
+    result = check("expect_json" => { "refused" => 0 }, "value" => { "json" => "full" })
+
+    assert_equal [ "down", "refused is 3, expected 0", 62.4 ], [ result.status, result.message, result.value ]
+  end
+
   test "a body too large to check is down rather than read without end" do
     stub_request(:get, URL).to_return(status: 200, body: "x" * (Uptime::HttpCheck::MAX_BODY + 1))
 
@@ -139,6 +177,11 @@ class Uptime::HttpCheckTest < ActiveSupport::TestCase
   end
 
   private
+    def read(path)
+      result = check("value" => { "json" => path })
+      [ result.status, result.message, result.value ]
+    end
+
     def check(options = {})
       Uptime::HttpCheck.new(target: URL, timeout: 10, options: { "expect_status" => "200-299", "tls_verify" => true }.merge(options)).call
     end

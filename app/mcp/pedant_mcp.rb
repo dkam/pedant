@@ -9,6 +9,45 @@ module PedantMcp
   # An expected failure the caller can act on, answered as a tool error.
   class ToolError < StandardError; end
 
+  INSTRUCTIONS = <<~TEXT
+    Pedant watches a fleet's services: HTTP, TCP and certificate (tls)
+    checks on a schedule, and push monitors that jobs call when they run.
+    A reads monitor judges the answer an http monitor got, whose key is
+    its target, rather than asking for its own: one request, several
+    values. This server only reads.
+    Monitors are defined in monitors.yml files in the stacks repos, so any
+    change to a monitor is a pull request there, not a call here.
+
+    States: up; down (failures in a row passed its retries, or a push was
+    missed or reported down); warn (a value is past a warn limit, or
+    forecast to reach its level soon; or a certificate expires within its
+    warn_within, and is down within its down_within); pending (no conclusive result yet);
+    unknown (Pedant couldn't tell: its own connection or name lookups
+    were down, or, for a reads monitor, the monitor it reads got no
+    answer; never alerted). "Flapping" is how often it went down: down_in_24h and
+    down_in_7d count the outages in that window, including one that
+    began earlier and was still going. A down monitor the owner has
+    hidden for this outage has hidden_until: no reminders until then, or
+    until its next push if hidden_until_next_push. It's still down.
+
+    Start with list_monitors. monitor_history shows one monitor's state
+    changes and checks. push_monitors shows when each push monitor last
+    checked in and when it will count as missed. recent_alerts shows what
+    was sent, and whether each channel delivered it.
+    list_sources shows the repos the monitors come from, and how each one's
+    last sync went: for a monitor that's missing, or a repo with none.
+    list_stacks shows what git says each host should run beside what it
+    runs, as each host's fleet reporter says: which image, which version,
+    whether doco-cd started it, and what runs that git doesn't declare.
+    list_updates says which running images are out of date, and why when
+    Pedant can't tell.
+    about says which Pedant this is and what it runs on, down to each gem's
+    version, for checking an advisory against it, and whether a newer
+    Pedant is out.
+
+    Times are UTC, in ISO 8601.
+  TEXT
+
   module_function
 
   def server
@@ -16,42 +55,33 @@ module PedantMcp
       name: "pedant",
       title: "Pedant",
       version: Pedant::VERSION,
-      tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, About ],
+      tools: [ ListMonitors, MonitorHistory, PushMonitors, RecentAlerts, ListSources, ListStacks, ListUpdates, About ],
       configuration: MCP::Configuration.new(exception_reporter: method(:report_exception)),
-      instructions: <<~TEXT
-        Pedant watches a fleet's services: HTTP, TCP and certificate (tls)
-        checks on a schedule, and push monitors that jobs call when they run.
-        This server only reads.
-        Monitors are defined in monitors.yml files in the stacks repos, so any
-        change to a monitor is a pull request there, not a call here.
-
-        States: up; down (failures in a row passed its retries, or a push was
-        missed or reported down); warn (a pushed value is past a warn limit, or
-        forecast to reach its level soon; or a certificate expires within its
-        warn_within, and is down within its down_within); pending (no conclusive result yet);
-        unknown (Pedant's own connection or name lookups were down, so it
-        couldn't tell; never alerted). "Flapping" is how often it went down: down_in_24h and
-        down_in_7d count the outages in that window, including one that
-        began earlier and was still going. A down monitor the owner has
-        hidden for this outage has hidden_until: no reminders until then, or
-        until its next push if hidden_until_next_push. It's still down.
-
-        Start with list_monitors. monitor_history shows one monitor's state
-        changes and checks. push_monitors shows when each push monitor last
-        checked in and when it will count as missed. recent_alerts shows what
-        was sent, and whether each channel delivered it.
-        list_sources shows the repos the monitors come from, and how each one's
-        last sync went: for a monitor that's missing, or a repo with none.
-        about says which Pedant this is and what it runs on, down to each gem's
-        version, for checking an advisory against it.
-
-        Times are UTC, in ISO 8601.
-      TEXT
+      instructions: [ news, INSTRUCTIONS ].compact.join("\n\n")
     )
   end
 
+  # Put first in the instructions, which every agent reads when it connects,
+  # while a newer Pedant is out (ADR 0054). Nothing when it's current or
+  # Pedant can't tell, which about says. A failure here is reported, and never
+  # stands in the way of an answer.
+  def news
+    own = Rails.error.handle { Readout::Updates.new.pedant } or return
+    update = own.update
+    return unless update && (update.release || update.major || update.rebuilt)
+
+    newer = [
+      ("#{update.release.tag} is out" if update.release),
+      ((update.release ? "so is #{update.major.tag}, a later major version" : "#{update.major.tag}, a later major version, is out") if update.major),
+      ("its tag now points to a newer build than #{own.host} pulled" if update.rebuilt)
+    ].compact
+    "This Pedant is out of date: it runs as #{own.image} on #{own.host}, and #{newer.join(", and ")}."
+  end
+
+  # Compact: indenting list_stacks' answer for the fleet made it two thirds
+  # longer (ADR 0049).
   def ok(payload)
-    MCP::Tool::Response.new([ { type: "text", text: JSON.pretty_generate(payload) } ])
+    MCP::Tool::Response.new([ { type: "text", text: JSON.generate(payload) } ])
   end
 
   def error(message)

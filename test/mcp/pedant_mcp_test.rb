@@ -6,6 +6,8 @@ require "test_helper"
 # the transport does (test/integration/mcp_endpoint_test.rb), so the tools'
 # own guards are tested here.
 class PedantMcpTest < ActiveSupport::TestCase
+  OLD_DIGEST = "sha256:#{"a" * 64}"
+
   setup do
     _token, digest = push_token
     @source = monitor_source("monitors.yml" => {
@@ -37,6 +39,72 @@ class PedantMcpTest < ActiveSupport::TestCase
 
     assert_equal JSON.parse(Readout::Sources.new.to_h.to_json), json
     assert_equal [ "koti" ], json["sources"].map { |source| source["name"] }
+  end
+
+  test "list_stacks is the deployments readout, for every host or the one named" do
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(web: "ghcr.io/dkam/app:v2"))
+    host_reports "misc01", [ container("app", "web", "ghcr.io/dkam/app:v2") ]
+
+    assert_equal JSON.parse(Readout::Deployments.new.to_h.to_json), call(PedantMcp::ListStacks)
+    json = call(PedantMcp::ListStacks, host: "misc01")
+    assert_equal [ "misc01" ], json["hosts"].map { |host| host["name"] }
+    assert_equal "running", json.dig("hosts", 0, "stacks", 0, "services", 0, "status")
+  end
+
+  test "list_stacks names the hosts there are, for one there isn't" do
+    host_reports "misc01", []
+    response = PedantMcp::ListStacks.call(host: "nope")
+
+    assert response.error?
+    assert_match(/"nope".*Hosts: misc01/, response.content.first[:text])
+  end
+
+  test "list_updates is the updates readout, for every host or the one named" do
+    git_source(".doco-cd.misc01.yml" => "name: app\nworking_dir: app\n", "app/compose.yaml" => compose_file(web: "ghcr.io/dkam/app:v2"))
+    host_reports "misc01", [ container("app", "web", "ghcr.io/dkam/app:v2", digests: [ "ghcr.io/dkam/app@sha256:#{"a" * 64}" ]) ]
+
+    assert_equal JSON.parse(Readout::Updates.new.to_h.to_json), call(PedantMcp::ListUpdates)
+    json = call(PedantMcp::ListUpdates, host: "misc01")
+    assert_equal [ [ "ghcr.io/dkam/app:v2", "Not checked yet" ] ], json["updates"].map { |image| image.values_at("image", "unknown") }
+    assert_equal [ [ "misc01", "app", "web" ] ], json.dig("updates", 0, "runs").map { |place| place.values_at("host", "stack", "service") }
+
+    response = PedantMcp::ListUpdates.call(host: "nope")
+    assert response.error?
+    assert_match(/"nope".*Hosts: misc01/, response.content.first[:text])
+  end
+
+  test "the instructions say first that a newer Pedant is out, and nothing when it's current or can't tell" do
+    tag = pedant_answered("v0.21.0", digest: OLD_DIGEST, newest_tag: "v0.22.0")
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", OLD_DIGEST
+
+    with_revision do
+      first = "This Pedant is out of date: it runs as ghcr.io/dkam/pedant:v0.21.0 on grab01, and v0.22.0 is out.\n\nPedant watches"
+      assert_equal first, PedantMcp.server.instructions.first(first.size)
+
+      tag.update!(newest_major_tag: "v1.0.0")
+      assert_match "and v0.22.0 is out, and so is v1.0.0, a later major version.", PedantMcp.server.instructions
+
+      tag.update!(newest_tag: "v0.21.0")
+      assert_match "on grab01, and v1.0.0, a later major version, is out.", PedantMcp.server.instructions
+
+      tag.update!(newest_major_tag: nil, digest: "sha256:#{"b" * 64}")
+      assert_match "on grab01, and its tag now points to a newer build than grab01 pulled.", PedantMcp.server.instructions
+
+      tag.update!(digest: OLD_DIGEST)
+      assert_equal PedantMcp::INSTRUCTIONS, PedantMcp.server.instructions, "current"
+    end
+    assert_equal PedantMcp::INSTRUCTIONS, PedantMcp.server.instructions, "can't tell, which about says"
+  end
+
+  test "a failure finding Pedant itself is reported, and the server answers as ever" do
+    Readout::Updates.define_singleton_method(:new) { |*| raise "boom" }
+
+    instructions = nil
+    assert_error_reported(RuntimeError) { instructions = PedantMcp.server.instructions }
+
+    assert_equal PedantMcp::INSTRUCTIONS, instructions
+  ensure
+    Readout::Updates.singleton_class.remove_method(:new)
   end
 
   test "about is the about readout" do

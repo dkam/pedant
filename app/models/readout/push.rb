@@ -1,8 +1,6 @@
 # What a push monitor expects and what it last heard (ADRs 0018, 0019, 0023):
 # for push_monitors and monitor_history over MCP.
 class Readout::Push
-  LIMITS = %w[ warn_above warn_below down_above down_below ].freeze
-
   def initialize(monitor, now: Time.current)
     @monitor = monitor
     @now = now
@@ -21,7 +19,7 @@ class Readout::Push
       # missed. Past it, the monitor is already down.
       missed_after: Readout.iso(@monitor.next_check_at),
       running_since: Readout.iso(@monitor.started_at),
-      value: value
+      value: Readout::Value.new(@monitor).to_h
     }
   end
 
@@ -32,31 +30,5 @@ class Readout::Push
       else
         { every_seconds: @monitor.interval }
       end
-    end
-
-    def value
-      settings = @monitor.value_settings
-      return if settings.empty?
-
-      {
-        label: settings["label"],
-        unit: settings["unit"],
-        last: @monitor.last_value,
-        shown: @monitor.format_value(@monitor.last_value),
-        limits: settings.slice(*LIMITS),
-        forecast: (forecast(settings["forecast"]) if @monitor.forecast?)
-      }
-    end
-
-    def forecast(settings)
-      time_left = @monitor.forecast_time_left
-      {
-        reaches: settings["reaches"],
-        down_within_seconds: settings["down_within"],
-        warn_within_seconds: settings["warn_within"],
-        # nil while it isn't heading there, or has fewer than 6 hours of values.
-        reaches_in_seconds: time_left,
-        summary: @monitor.forecast_in_words(time_left)
-      }
     end
 end

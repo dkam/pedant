@@ -79,5 +79,11 @@ module Uptime::Monitor::Outages
       self.hidden_until_next_push = false
     end
 
-    def target_line = push? ? "Push monitor #{key}" : target
+    # What it watches: a reader's is what the monitor it reads asks.
+    def target_line
+      if push? then "Push monitor #{key}"
+      elsif reads? then read_monitor&.target || "Reads #{target}"
+      else target
+      end
+    end
 end

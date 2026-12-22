@@ -45,8 +45,10 @@ class Readout::History
     def definition
       if @monitor.push?
         { push: Readout::Push.new(@monitor, now: @now).to_h }
+      elsif @monitor.reads?
+        { reads: @monitor.target, value: Readout::Value.new(@monitor).to_h }.compact
       else
-        { interval_seconds: @monitor.interval, timeout_seconds: @monitor.timeout }
+        { interval_seconds: @monitor.interval, timeout_seconds: @monitor.timeout, value: Readout::Value.new(@monitor).to_h }.compact
       end
     end
 

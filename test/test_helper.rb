@@ -26,6 +26,11 @@ module ActiveSupport
 end
 
 class ActionDispatch::IntegrationTest
+  # The push limiter counts in the process, and its counts outlast a test.
+  # Tests push with the same token from the same address, so each starts
+  # with none, or one that follows the limit test would be turned away.
+  setup { PushesController::RATE_LIMITS.clear }
+
   private
     # A configured provider and a fake one answering for it.
     def configure_provider

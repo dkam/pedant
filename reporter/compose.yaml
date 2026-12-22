@@ -1,0 +1,53 @@
+# The fleet reporter (Pedant ADR 0046): tells Pedant what this host runs. Copy
+# this folder into your stacks repo. README.md says how to set it up.
+#
+# Whatever can use Docker's socket is root on the host, so the script that
+# talks to the network never gets it. `docker` holds the socket, has no
+# network, and answers three read-only lists on a socket of its own, which is
+# all `reporter` is given.
+services:
+  docker:
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    command:
+      - -proxysocketendpoint=/run/reporter/docker.sock
+      - -proxysocketendpointfilemode=0666
+      # Docker's version, its containers and its images, and nothing else. Not
+      # containers/.*: that would allow inspect (which shows environments),
+      # archive and export (any file in any container) and attach.
+      - -allowGET=(/v1\.[0-9]+)?/(version|containers/json|images/json)
+    network_mode: none
+    # Root only to open the socket, which root owns: it has no capabilities.
+    user: "0:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: always
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - socket:/run/reporter
+
+  reporter:
+    image: ruby:4.0.10-alpine@sha256:5c1b8955c72cd09f8431591f679368b86c6a9104ba262ea8cefe1ac575d28601
+    command: ["ruby", "/report.rb"]
+    # The host's network, so Pedant's tailnet name resolves as it does there.
+    network_mode: host
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    init: true
+    restart: always
+    depends_on: [docker]
+    logging: *logging
+    environment:
+      PEDANT_URL: ${PEDANT_URL:?where Pedant takes pushes, such as http://pedant}
+      PEDANT_TOKEN: ${PEDANT_TOKEN:?the push monitor's token}
+    volumes:
+      - ./report.rb:/report.rb:ro
+      - socket:/run/reporter
+
+volumes:
+  socket:

@@ -4,7 +4,7 @@ require "etc"
 # version and revision, Ruby and Rails, the OS and the host's kernel, the C
 # libraries in the process, and every gem with its version. The about tool
 # over MCP; never on the public website, where it would tell anyone which
-# advisories to try (ADR 0029).
+# advisories to try (ADR 0029). Also whether a newer Pedant is out (ADR 0054).
 #
 # Like every readout, it names its fields one by one. No environment
 # variable, path or setting appears.
@@ -15,7 +15,12 @@ class Readout::About
         version: Pedant::VERSION,
         revision: Rails.application.config.x.revision,
         environment: Rails.env.to_s,
-        started_at: Readout.iso(Rails.application.config.x.started_at)
+        started_at: Readout.iso(Rails.application.config.x.started_at),
+        # Where it runs and as which image, as that host's reporter says, and
+        # what's newer than that image: nil if it's current.
+        host: own_image.host,
+        image: own_image.image,
+        update: Readout::Updates.fields(own_image.update)
       },
       ruby: {
         version: RUBY_VERSION,
@@ -37,6 +42,8 @@ class Readout::About
   end
 
   private
+    def own_image = @own_image ||= Readout::Updates.new.pedant
+
     def os_release
       line = File.foreach("/etc/os-release").find { |line| line.start_with?("PRETTY_NAME=") }
       line&.split("=", 2)&.last&.strip&.delete('"')

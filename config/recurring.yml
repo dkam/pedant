@@ -16,6 +16,10 @@ development: &uptime
   check_deployment_collisions:
     class: Deployments::CheckCollisionsJob
     schedule: every minute
+  # Each tag that runs is asked about once a day, and a new one soon (ADR 0051).
+  check_image_tags:
+    class: CheckImageTagsJob
+    schedule: every 10 minutes
   prune_checks:
     command: "Uptime::Check.prune"
     schedule: every day at 3:41am

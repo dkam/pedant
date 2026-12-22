@@ -16,6 +16,22 @@ class Readout::AboutTest < ActiveSupport::TestCase
     assert_operator Time.iso8601(@about.dig("pedant", "started_at")), :<=, Time.current
   end
 
+  test "says where it runs, as which image, and whether a newer Pedant is out" do
+    pedant_answered "v0.21.0", digest: "sha256:#{"a" * 64}", newest_tag: "v0.22.0"
+    pedant_runs "ghcr.io/dkam/pedant:v0.21.0", "sha256:#{"a" * 64}"
+
+    about = with_revision { JSON.parse(Readout::About.new.to_h.to_json) }
+
+    assert_equal [ "grab01", "ghcr.io/dkam/pedant:v0.21.0" ], about["pedant"].values_at("host", "image")
+    assert_equal({ "release" => "v0.22.0", "major" => nil, "rebuilt" => false, "unknown" => nil, "checked_at" => Readout.iso(ImageTag.sole.checked_at) },
+      about.dig("pedant", "update"))
+  end
+
+  test "says it can't tell whether it's current when no host that reports runs it" do
+    assert_equal [ nil, nil ], @about["pedant"].values_at("host", "image")
+    assert_equal Readout::Updates::NOT_FOUND, @about.dig("pedant", "update", "unknown")
+  end
+
   test "says which Ruby and Rails it runs on" do
     assert_equal RUBY_VERSION, @about.dig("ruby", "version")
     assert_equal RUBY_PATCHLEVEL, @about.dig("ruby", "patchlevel")

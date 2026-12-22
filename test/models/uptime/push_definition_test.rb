@@ -103,9 +103,8 @@ class Uptime::PushDefinitionTest < ActiveSupport::TestCase
     assert_error(/from/, "push" => @digest, "interval" => 3600, "from" => { "home" => "203.0.113.5" })
   end
 
-  test "values, runs, schedules and from: are push settings, not http ones" do
+  test "runs, schedules and from: are push settings, not http ones" do
     assert_error(/from/, "http" => "http://splat.local/", "from" => "203.0.113.5")
-    assert_error(/value/, "http" => "http://splat.local/", "value" => { "unit" => "%" })
     assert_error(/max_runtime/, "http" => "http://splat.local/", "max_runtime" => "1h")
     assert_error(/schedule/, "http" => "http://splat.local/", "schedule" => "0 2 * * *", "timezone" => "UTC")
   end

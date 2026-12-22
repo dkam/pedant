@@ -1,0 +1,36 @@
+<%# Monitors in a table. show_stack: say which stack each is in. %>
+<table class="w-full text-sm">
+  <thead class="bg-canvas text-left text-xs uppercase tracking-wide text-faint">
+    <tr>
+      <th class="px-4 py-2">Monitor</th>
+      <th class="px-4 py-2">State</th>
+      <th class="hidden px-4 py-2 sm:table-cell">Since</th>
+      <th class="hidden px-4 py-2 md:table-cell">Down in 24h</th>
+      <th class="hidden px-4 py-2 md:table-cell">Latest</th>
+    </tr>
+  </thead>
+  <tbody class="divide-y divide-rule-faint">
+    <% monitors.each do |monitor| %>
+      <tr data-monitor="<%= monitor.key %>">
+        <td class="px-4 py-3">
+          <%= link_to monitor.name, monitor_path(monitor), class: "font-medium hover:underline" %>
+          <% if show_stack %><span data-in-stack class="ml-1 text-xs text-faint"><%= stack_in_words(@readout.stack_of(monitor)) %></span><% end %>
+          <div class="max-w-xs truncate text-xs text-faint sm:max-w-md"><%= monitor_target(monitor) %></div>
+          <% if monitor.hidden? %>
+            <div class="text-xs text-faint">Hidden <%= hidden_in_words(monitor) %>: <%= monitor.last_message %></div>
+          <% elsif monitor.state != "up" && monitor.last_message.present? %>
+            <div class="text-xs <%= monitor.state == "warn" ? "text-warn" : "text-bad" %>"><%= monitor.last_message %></div>
+          <% elsif monitor.retrying? %>
+            <div class="text-xs text-warn">Retrying (<%= monitor.consecutive_failures %> of <%= monitor.retries %>): <%= monitor.last_message %></div>
+          <% end %>
+        </td>
+        <td class="px-4 py-3"><%= render "monitors/state", state: @readout.shown_state(monitor) %></td>
+        <td class="hidden px-4 py-3 text-soft sm:table-cell">
+          <%= monitor.state_changed_at ? time_ago_in_words(monitor.state_changed_at) : "–" %>
+        </td>
+        <td class="hidden px-4 py-3 text-soft md:table-cell"><%= @readout.flaps(monitor) %></td>
+        <td class="hidden px-4 py-3 text-soft md:table-cell"><%= monitor.last_value ? monitor.format_value(monitor.last_value) : (monitor.last_latency_ms ? "#{monitor.last_latency_ms} ms" : "–") %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

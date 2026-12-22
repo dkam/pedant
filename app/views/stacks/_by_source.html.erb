@@ -1,0 +1,35 @@
+<% readout.sources.each do |read, stacks| %>
+  <% undeployed = readout.undeployed(read.source) %>
+  <section data-source-name="<%= read.source.name %>" class="mt-8">
+    <div class="flex flex-wrap items-baseline gap-x-3">
+      <h2 class="text-lg font-semibold"><%= read.source.name %></h2>
+      <span class="text-xs text-soft"><%= render "stacks/read", read: read %></span>
+    </div>
+
+    <% if stacks.any? %>
+      <%= render "stacks/table", stacks: stacks, grouping: "source" %>
+    <% elsif undeployed.none? %>
+      <p class="mt-2 text-sm text-soft">It has no stacks.</p>
+    <% end %>
+
+    <%# Not compared with what runs: nothing says which host a folder is for. %>
+    <% if undeployed.any? %>
+      <details data-undeployed class="mt-3 text-sm" <%= "open" if stacks.none? %>>
+        <summary class="cursor-pointer text-soft"><%= pluralize(undeployed.size, "stack") %> that doco-cd doesn't deploy</summary>
+        <ul class="mt-2 gap-x-6 space-y-1 rounded-lg border border-rule bg-surface px-4 py-3 sm:columns-2">
+          <% undeployed.each do |path| %><li><%= folder(path) %></li><% end %>
+        </ul>
+      </details>
+    <% end %>
+  </section>
+<% end %>
+
+<%# A container doesn't say which repo its compose file is in. %>
+<% undeclared = readout.hosts.select { |host| host.undeclared.any? } %>
+<% if undeclared.any? %>
+  <section data-no-source class="mt-8">
+    <h2 class="text-lg font-semibold">Running, and not in a deploy file</h2>
+    <p class="mt-1 text-sm text-soft">Nothing says which source these are from.</p>
+    <% undeclared.each do |host| %><%= render "stacks/undeclared", host: host, named: true %><% end %>
+  </section>
+<% end %>

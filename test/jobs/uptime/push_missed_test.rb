@@ -1,7 +1,8 @@
 require "test_helper"
 
 # Silence past interval + grace is missed (ADR 0012), unless Pedant itself was
-# down, in which case each push monitor gets one full interval first.
+# down, in which case each push monitor gets one full interval first: after a
+# gap in its scheduler (ADR 0018), or a restart however short (ADR 0055).
 class Uptime::PushMissedTest < ActiveJob::TestCase
   setup do
     @token, digest = push_token
@@ -44,6 +45,25 @@ class Uptime::PushMissedTest < ActiveJob::TestCase
     assert_equal "down", @monitor.reload.state
   end
 
+  # As on 2026-12-19, when the 0.22.0 deploy took under a minute and a push
+  # came while it was going on.
+  test "after a restart shorter than a gap, an overdue push monitor gets one full interval" do
+    travel 3600.seconds + 590
+    tick
+    assert_equal "up", @monitor.reload.state
+
+    travel 30.seconds
+    booting do
+      travel 15.seconds
+      tick
+      assert_equal "up", @monitor.reload.state, "the push that would have kept it up came while Pedant was restarting"
+      assert_equal (3600 + 600).seconds.from_now.to_i, @monitor.next_check_at.to_i
+
+      running_for 71.minutes
+      assert_equal "down", @monitor.reload.state, "and after a full interval, missed is missed"
+    end
+  end
+
   test "a missed push is noticed while Pedant is running normally" do
     Uptime::Clock.tick!
 
@@ -72,5 +92,14 @@ class Uptime::PushMissedTest < ActiveJob::TestCase
 
     def tick
       perform_enqueued_jobs { Uptime::ScheduleChecksJob.perform_now }
+    end
+
+    # Pedant restarted now: the process running the scheduler booted.
+    def booting
+      previous = Rails.application.config.x.started_at
+      Rails.application.config.x.started_at = Time.current
+      yield
+    ensure
+      Rails.application.config.x.started_at = previous
     end
 end

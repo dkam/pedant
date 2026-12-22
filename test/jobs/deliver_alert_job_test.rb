@@ -34,13 +34,13 @@ class DeliverAlertJobTest < ActiveJob::TestCase
     assert_requested request
   end
 
-  test "a collision is sent at high priority, with a link to the deployments page" do
+  test "a collision is sent at high priority, with a link to the stacks page" do
     channel = ntfy_channel!
     alert = Deployments::Collision.open!(Deployments::Clashes::Clash.new(host: "hetz01", kind: "name", value: "shelflife",
       claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ]), Time.current)
     request = stub_request(:post, AlertChannels::NTFY_URL).with(
       headers: { "Title" => "hetz01: shelflife is declared twice", "Priority" => "high", "Tags" => "warning",
-                 "Click" => "http://pedant.test/deployments" })
+                 "Click" => "http://pedant.test/stacks" })
 
     DeliverAlertJob.perform_now(alert, channel)
 
