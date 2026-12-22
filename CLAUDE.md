@@ -81,6 +81,12 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   while it stays down, never for "unknown" (ADRs 0013, 0020). The owner can
   hide a down monitor for its current outage, until its next run or for 24
   hours. This holds back its reminders, and is kept in SQLite (ADR 0033).
+  What two stacks on a host both claim, across every source (a stack name,
+  a `container_name`, a published port, a volume or network both create), is
+  alerted too, once when it appears and once when it's fixed (ADR 0044,
+  `Deployments::Clashes`, `Deployments::Collision`). Compose files are read
+  by Pedant's own `Deployments::Compose`, as YAML 1.2: not a gem, and not
+  `docker compose config`, which would read Pedant's own environment.
 - **Public status pages** (ADR 0040): a `status_pages:` block in monitors.yml
   names each page's lines, and each line rolls up monitors from that repo:
   down if any is down, and unknown or pending say nothing. They're at

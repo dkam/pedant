@@ -25,7 +25,7 @@ class Readout::AlertsTest < ActiveSupport::TestCase
     alerts = Readout::Alerts.new.to_h[:alerts]
 
     assert_equal %w[ recovered down ], alerts.map { |alert| alert[:kind] }
-    assert_equal %i[ id kind title message created_at monitor deliveries ], alerts.last.keys
+    assert_equal %i[ id kind title message created_at monitor collision deliveries ], alerts.last.keys
     assert_equal({ id: @splat.id, key: "splat", name: "Splat" }, alerts.last[:monitor])
     assert_equal [ [ "ntfy", "failed", 1 ], [ "ntfy", "sent", 2 ] ],
       alerts.last[:deliveries].map { |delivery| delivery.values_at(:channel, :status, :attempt) }
@@ -73,6 +73,19 @@ class Readout::AlertsTest < ActiveSupport::TestCase
   test "an alert with no monitor, a test, has none" do
     Alert.create!(kind: "test", title: "Test alert from Pedant", message: "If you can read this, ntfy alerts work.")
 
-    assert_nil Readout::Alerts.new.to_h[:alerts].sole[:monitor]
+    alert = Readout::Alerts.new.to_h[:alerts].sole
+    assert_nil alert[:monitor]
+    assert_nil alert[:collision]
+  end
+
+  test "a collision's alert names its host, the stack and the files that declare it" do
+    Deployments::Collision.open!(Deployments::Clashes::Clash.new(host: "hetz01", kind: "name", value: "shelflife",
+      claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ]), Time.current)
+
+    alert = Readout::Alerts.new(kind: "collision").to_h[:alerts].sole
+
+    assert_nil alert[:monitor]
+    assert_equal({ host: "hetz01", kind: "name", value: "shelflife",
+                   claimants: [ "booko-services .doco-cd.hetz01.yml", "shelflife-infra .doco-cd.hetz01.yml" ] }, alert[:collision])
   end
 end

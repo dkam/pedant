@@ -2,9 +2,9 @@ module PedantMcp
   class ListStacks < MCP::Tool
     tool_name "list_stacks"
     description "What git says each host should run, beside what it runs: the stacks page, by host (ADR 0049). " \
-      "Git's side is each source's .doco-cd.<host>.yml, read at the commit it last synced (sources, with any " \
-      "problems in the files, and each source's undeployed folders: ones with a compose file that no deploy file " \
-      "deploys). What runs is each host's fleet reporter, every minute: reporting is false when it has gone quiet " \
+      "Git's side is each source's .doco-cd.<host>.yml, read at the commit it last synced (sources, with each " \
+      "one's undeployed folders: ones with a compose file that no deploy file deploys). problems is what's wrong in " \
+      "those files, and what two stacks on a host both claim: a name, container name, port, volume or network. What runs is each host's fleet reporter, every minute: reporting is false when it has gone quiet " \
       "or never reported (reported_at null), and has_reporter is false when nothing reports on the host. Each stack's " \
       "services have a status: running (the image git names), differs (another image), missing (no container), " \
       "stopped (a container that isn't running), uncertain (can't compare: git names no image, because it's built on " \

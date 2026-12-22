@@ -81,9 +81,7 @@
     <% @alerts.each do |alert| %>
       <li data-alert class="px-4 py-3">
         <div class="flex items-baseline justify-between gap-3">
-          <span class="font-medium">
-            <%= alert.monitor ? link_to(alert.title, monitor_path(alert.monitor), class: "hover:underline") : alert.title %>
-          </span>
+          <span class="font-medium"><%= link_to_if alert.path, alert.title, alert.path, class: "hover:underline" %></span>
           <span class="whitespace-nowrap text-xs text-faint"><%= time_ago_in_words(alert.created_at) %> ago</span>
         </div>
         <% if alert.message.present? %><p class="mt-1 whitespace-pre-line text-xs text-soft"><%= alert.message %></p><% end %>

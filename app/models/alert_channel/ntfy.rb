@@ -7,6 +7,8 @@ class AlertChannel::Ntfy < AlertChannel
     "down" => [ "high", "red_circle" ],
     "reminder" => [ "high", "red_circle" ],
     "recovered" => [ "default", "green_circle" ],
+    "collision" => [ "high", "warning" ],
+    "collision_resolved" => [ "default", "green_circle" ],
     "test" => [ "default", "test_tube" ]
   }.freeze
 

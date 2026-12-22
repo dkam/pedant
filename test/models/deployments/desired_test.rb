@@ -81,14 +81,51 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
     assert_equal %w[ hetz01 misc01 ], Deployments::Desired.new.hosts.map(&:name)
   end
 
-  test "the same stack declared twice for a host is a problem, and both are shown" do
+  # Its clash is Deployments::Clashes', and the stacks page lists it.
+  test "the same stack declared twice for a host is shown twice, each saying so" do
     git_source(misc01_files)
     git_source({ ".doco-cd.misc01.yml" => "name: redis-booko\nworking_dir: redis\n", "redis/compose.yaml" => compose_file(redis: "redis:8") }, "koti-stacks")
 
+    redis = Deployments::Desired.new.hosts.sole.stacks.select { |stack| stack.name == "redis-booko" }
+
+    assert_equal %w[ booko-services koti-stacks ], redis.map { |stack| stack.source.name }
+    assert redis.all? { |stack| stack.notes.include?("Declared more than once for misc01") }
+  end
+
+  test "a host is settled once every source with a commit has been read" do
+    source = git_source(misc01_files)
+    assert Deployments::Desired.new.settled_on?("misc01")
+
+    source.update!(commit_sha: "0" * 40)
+    assert_not Deployments::Desired.new.settled_on?("misc01"), "its commit is gone from the checkout"
+
+    source.update!(synced_at: nil, commit_sha: nil)
+    assert_not Deployments::Desired.new.settled_on?("misc01"), "not synced yet"
+  end
+
+  test "a remote source git couldn't read isn't settled, as a path source that isn't a git checkout is" do
+    source = git_source(misc01_files)
+    source.update_columns(url: "git@gitea.example.test:booko/stacks.git", path: nil, commit_sha: nil)
+
     desired = Deployments::Desired.new
 
-    assert_equal 2, desired.hosts.sole.stacks.count { |stack| stack.name == "redis-booko" }
-    assert_includes desired.problems, "misc01: redis-booko is declared more than once: booko-services .doco-cd.misc01.yml, koti-stacks .doco-cd.misc01.yml"
+    assert_equal "Git couldn't read its checkout, so its deploy files aren't read", desired.reads.sole.note
+    assert_not desired.settled_on?("misc01")
+
+    source.update_columns(url: nil, path: Dir.tmpdir)
+    assert Deployments::Desired.new.settled_on?("misc01")
+  end
+
+  test "a host isn't settled while one of its deploy or compose files has a problem, and another host is" do
+    git_source(misc01_files.merge("misc01/redis-booko/compose.yaml" => "services: [ unclosed\n"))
+    git_source({ ".doco-cd.hetz01.yml" => "name: app\n", "compose.yaml" => compose_file(web: "app:1") }, "shelflife-infra")
+    git_source({ ".doco-cd.grab01.yml" => "name: [ unclosed\n" }, "koti-stacks")
+
+    desired = Deployments::Desired.new
+
+    assert_not desired.settled_on?("misc01")
+    assert_not desired.settled_on?("grab01")
+    assert desired.settled_on?("hetz01")
   end
 
   test "compose_files are read in order, a later one overriding an earlier one, and missing ones are skipped" do
@@ -168,7 +205,8 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
 
     assert_equal({ "jobs" => "app:${SHARED}", "sidecar" => "busybox:1.37", "web" => "app:1.4.0", "worker" => "app:${PRIVATE_TAG}" }, images(app))
     assert_equal({ "jobs" => false, "sidecar" => true, "web" => true, "worker" => false }, app.services.to_h { |service| [ service.name, service.resolved ] })
-    assert_includes app.notes, "app/secrets/app.sops.env is encrypted, so an image variable it sets is shown as written"
+    assert_includes app.notes, "app/secrets/app.sops.env is encrypted: an image that uses a variable from it is shown as written, " \
+      "and a port or name that does isn't checked for collisions"
   end
 
   test "an encrypted file Pedant can't see the keys of leaves every variable it could set as written" do
@@ -301,6 +339,18 @@ class Deployments::DesiredTest < ActiveSupport::TestCase
 
     assert_empty desired.hosts
     assert_equal "Synced at 0000000, which is no longer in the checkout. The next sync reads it again", desired.reads.sole.note
+  end
+
+  test "a variable in a stack's claims is filled in from its plaintext env files, and one that can't be is left out" do
+    git_source(
+      ".doco-cd.hetz01.yml" => "name: app\nenv_files: [ .env ]\n",
+      ".env" => "PORT=8080\n",
+      "compose.yaml" => "services:\n  web:\n    image: app:1\n    container_name: ${NAME}\n    ports: [ \"${PORT}:80\", \"${OTHER}:81\" ]\n"
+    )
+
+    claims = stack(Deployments::Desired.new, "app").claims
+
+    assert_equal [ [ "port", "8080/tcp", "web" ] ], claims.map { |claim| [ claim.kind, claim.value.to_s, claim.service ] }
   end
 
   test "a source's stack folders that no deploy file deploys are listed" do

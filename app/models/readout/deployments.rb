@@ -57,10 +57,16 @@ class Readout::Deployments
       def parsed = Deployments::Image.parse(reference)&.then { |image| image unless image.repository.include?("$") }
   end
 
-  delegate :reads, :problems, :undeployed, to: :@desired
+  delegate :reads, :undeployed, to: :@desired
 
   def initialize(desired: Deployments::Desired.new, running: Deployments::Running.new)
     @desired, @running = desired, running
+  end
+
+  # The deploy files' problems, then what two stacks on a host both claim
+  # (ADR 0044).
+  def problems
+    @problems ||= @desired.problems + Deployments::Clashes.new(@desired).to_a.map(&:problem)
   end
 
   def hosts

@@ -40,6 +40,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_210000) do
     t.text "message"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "collision_id"
+    t.index ["collision_id"], name: "index_alerts_on_collision_id"
     t.index ["created_at"], name: "index_alerts_on_created_at"
     t.index ["monitor_id"], name: "index_alerts_on_monitor_id"
   end
@@ -51,6 +53,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_210000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
+  end
+
+  create_table "deployment_collisions", force: :cascade do |t|
+    t.string "host", null: false
+    t.string "kind", null: false
+    t.string "value", null: false
+    t.json "claimants", default: [], null: false
+    t.datetime "opened_at", null: false
+    t.datetime "resolved_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["host", "kind", "value"], name: "index_deployment_collisions_open", unique: true, where: "resolved_at IS NULL"
   end
 
   create_table "host_reports", force: :cascade do |t|
@@ -205,6 +219,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_210000) do
 
   add_foreign_key "alert_deliveries", "alert_channels", column: "channel_id"
   add_foreign_key "alert_deliveries", "alerts"
+  add_foreign_key "alerts", "deployment_collisions", column: "collision_id"
   add_foreign_key "alerts", "uptime_monitors", column: "monitor_id"
   add_foreign_key "host_reports", "uptime_monitors", column: "monitor_id"
   add_foreign_key "oidc_sessions", "users"

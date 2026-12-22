@@ -46,6 +46,28 @@ class StacksControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-stack=redis-booko]"
   end
 
+  test "what two stacks on a host both claim is shown with the problems (ADR 0044)" do
+    sign_in_with_password
+    git_source(".doco-cd.hetz01.yml" => "name: caddy\nworking_dir: caddy\n", "caddy/compose.yaml" => "services:\n  caddy:\n    image: caddy:2\n    ports: [ \"80:80\" ]\n")
+    git_source({ ".doco-cd.hetz01.yml" => "name: shelflife\nworking_dir: shelflife\n",
+                 "shelflife/compose.yaml" => "services:\n  web:\n    image: app:1\n    ports: [ \"80:3000\" ]\n" }, "shelflife-infra")
+
+    get stacks_url
+
+    assert_select ".alert li", "hetz01: port 80/tcp is published twice: booko-services caddy (caddy, 80/tcp), shelflife-infra shelflife (web, 80/tcp)"
+  end
+
+  test "a stack declared twice for a host is listed once with the problems" do
+    sign_in_with_password
+    files = { ".doco-cd.hetz01.yml" => "name: shelflife\nworking_dir: shelflife\n", "shelflife/compose.yaml" => compose_file(web: "app:1") }
+    git_source(files)
+    git_source(files, "shelflife-infra")
+
+    get stacks_url
+
+    assert_select ".alert li", count: 1, text: "hetz01: shelflife is declared twice: booko-services .doco-cd.hetz01.yml, shelflife-infra .doco-cd.hetz01.yml"
+  end
+
   test "with no deploy files, the page says where they come from" do
     sign_in_with_password
     monitor_source({}, "koti-stacks").sync!

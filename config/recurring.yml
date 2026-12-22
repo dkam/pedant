@@ -12,6 +12,10 @@ development: &uptime
   sync_monitor_sources:
     class: Uptime::SyncSourcesJob
     schedule: every minute
+  # What two stacks on a host both claim is alerted (ADR 0044).
+  check_deployment_collisions:
+    class: Deployments::CheckCollisionsJob
+    schedule: every minute
   # Each tag that runs is asked about once a day, and a new one soon (ADR 0051).
   check_image_tags:
     class: CheckImageTagsJob
