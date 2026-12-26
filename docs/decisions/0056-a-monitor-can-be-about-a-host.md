@@ -1,7 +1,7 @@
 # 0056: A monitor can be about a host
 
 **Date:** 2026-12-26
-**Status:** Proposed
+**Status:** Accepted
 **Amends:** ADR 0045 (every monitor is in the stack its folder is)
 **Builds on:** ADR 0046 (`reports:` names the host a fleet reporter reports)
 
