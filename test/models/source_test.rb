@@ -507,6 +507,35 @@ class SourceTest < ActiveSupport::TestCase
     assert_equal [ "monitors.yml: third: reports misc01, as first in koti already does" ], other.sync_error_list
   end
 
+  # Which host a monitor is about (ADR 0056).
+  test "any kind of monitor can say which host it's about" do
+    _token, digest = push_token
+    source = monitor_source("monitors.yml" => {
+      "http" => { "http" => "http://a.local/" }, "tcp" => { "tcp" => "a.local:1" }, "tls" => { "tls" => "a.local" },
+      "push" => { "push" => digest, "interval" => "5m" }, "reads" => { "reads" => "http", "expect_body" => "ok" }
+    }.transform_values { |entry| entry.merge("host" => "pg02") }.merge("none" => { "http" => "http://b.local/" }, "fleet" => reporter("misc01")))
+
+    source.sync!
+
+    assert_empty source.sync_error_list
+    assert_equal({ "http" => "pg02", "tcp" => "pg02", "tls" => "pg02", "push" => "pg02", "reads" => "pg02", "none" => nil, "fleet" => "misc01" },
+      source.monitors.to_h { |monitor| [ monitor.key, monitor.host ] })
+  end
+
+  test "host: is checked, and can't differ from the host a monitor reports" do
+    site = { "http" => "http://site.local/" }
+    source = monitor_source("monitors.yml" => {
+      "a-list" => site.merge("host" => [ "pg02" ]), "a-path" => site.merge("host" => "../pg02"), "empty" => site.merge("host" => nil),
+      "same" => reporter("misc01").merge("host" => "misc01"), "other" => reporter("hetz01").merge("host" => "pg02")
+    })
+
+    source.sync!
+
+    assert_equal %w[ same ], source.monitors.pluck(:key)
+    assert_equal 3, source.sync_error_list.grep(/host must be the name of the host it's about/).size
+    assert_includes source.sync_error_list, "monitors.yml: other: host is pg02, but it reports hetz01"
+  end
+
   private
     def reporter(host)
       @reporters = @reporters.to_i + 1

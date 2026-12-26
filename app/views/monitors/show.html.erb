@@ -31,6 +31,9 @@
   <% if @monitor.forecast? %>
     <div data-forecast><dt class="text-faint">Forecast</dt><dd><%= @monitor.forecast_in_words %></dd></div>
   <% end %>
+  <% if @monitor.host %>
+    <div data-about-host><dt class="text-faint">Host</dt><dd><%= @monitor.host %></dd></div>
+  <% end %>
   <div><dt class="text-faint">Defined in</dt><dd class="font-mono"><%= @monitor.source.name %>: <%= @monitor.defined_in %></dd></div>
   <%= render partial: "monitors/stack", collection: @stacks %>
 </dl>

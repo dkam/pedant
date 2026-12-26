@@ -23,13 +23,13 @@ class Source < ApplicationRecord
   KEY = /\A[a-z0-9][a-z0-9_-]*\z/
   KINDS = Uptime::Monitor::KINDS
   FIELDS = {
-    "http" => %w[ name interval timeout retries expect_status expect_body expect_json tls_verify value remind_every ],
-    "tcp" => %w[ name interval timeout retries remind_every ],
-    "tls" => %w[ name interval timeout retries remind_every warn_within down_within ],
-    "push" => %w[ name interval schedule timezone grace max_runtime value from reports remind_every ],
+    "http" => %w[ name host interval timeout retries expect_status expect_body expect_json tls_verify value remind_every ],
+    "tcp" => %w[ name host interval timeout retries remind_every ],
+    "tls" => %w[ name host interval timeout retries remind_every warn_within down_within ],
+    "push" => %w[ name host interval schedule timezone grace max_runtime value from reports remind_every ],
     # A reader judges another monitor's answer, so it has no interval or
     # timeout of its own (ADR 0052).
-    "reads" => %w[ name retries expect_body expect_json value remind_every ]
+    "reads" => %w[ name host retries expect_body expect_json value remind_every ]
   }.freeze
   DEFAULTS = {
     "http" => { "interval" => 60, "timeout" => 10, "retries" => 1, "expect_status" => "200-299", "tls_verify" => true, "remind_every" => 86_400 },
@@ -55,8 +55,9 @@ class Source < ApplicationRecord
   DURATION = /\A(\d+)\s*(s|m|h|d)\z/
   DURATION_UNITS = { "s" => 1, "m" => 60, "h" => 3600, "d" => 86_400 }.freeze
 
-  # A host as .doco-cd.<host>.yml names it, for a push monitor's reports:.
-  REPORTED_HOST = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
+  # A host as .doco-cd.<host>.yml names it, for a monitor's host: (ADR 0056)
+  # and a push monitor's reports:.
+  FLEET_HOST = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
 
   # A status page (ADR 0040): its title, its own host, and its lines.
   PAGE_FIELDS = %w[ title host lines ].freeze
@@ -434,6 +435,7 @@ class Source < ApplicationRecord
       when "push" then push_problems(target, entry, settings)
       when "reads" then reads_problems(target, settings)
       end
+      problems.concat host_problems(settings) if settings.key?("host")
       problems << "remind_every must be a duration of at least 5 minutes, or never" unless settings["remind_every"].nil? || (settings["remind_every"].is_a?(Integer) && settings["remind_every"] >= 300)
 
       definition = {
@@ -441,9 +443,19 @@ class Source < ApplicationRecord
         kind: kind, target: target,
         interval: settings["interval"],
         timeout: settings.fetch("timeout", 0), retries: settings.fetch("retries", 0), grace: settings.fetch("grace", 0),
-        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "reports", "remind_every", "warn_within", "down_within")
+        options: settings.slice("expect_status", "expect_body", "expect_json", "tls_verify", "schedule", "timezone", "max_runtime", "value", "from", "host", "reports", "remind_every", "warn_within", "down_within")
       }
       [ definition, problems ]
+    end
+
+    # The host a monitor is about (ADR 0056). One that reports a host's
+    # containers is about that host already, so it can't name another.
+    def host_problems(settings)
+      host, reported = settings.values_at("host", "reports")
+      if !(host.is_a?(String) && host.match?(FLEET_HOST)) then [ "host must be the name of the host it's about, such as misc01" ]
+      elsif reported && reported != host then [ "host is #{host}, but it reports #{reported}" ]
+      else []
+      end
     end
 
     def http_problems(target, settings)
@@ -551,7 +563,7 @@ class Source < ApplicationRecord
       problems.concat whole_numbers(settings, %w[ max_runtime ]) if settings.key?("max_runtime")
       problems.concat value_problems(settings["value"]) if settings.key?("value")
       problems.concat from_problems(settings["from"]) if settings.key?("from")
-      if settings.key?("reports") && !(settings["reports"].is_a?(String) && settings["reports"].match?(REPORTED_HOST))
+      if settings.key?("reports") && !(settings["reports"].is_a?(String) && settings["reports"].match?(FLEET_HOST))
         problems << "reports must be the host whose containers it reports, such as misc01"
       end
       problems

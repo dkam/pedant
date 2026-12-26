@@ -4,7 +4,8 @@ module PedantMcp
     description "Every monitor with its state, since when, and how many outages it had in the last 24 hours " \
       "and 7 days (one still going counts). Down first, then unknown, warn and pending, then down ones the owner has hidden " \
       "(hidden_until), then up. counts covers every active monitor by state, " \
-      "whatever the filters. Retired monitors (removed from monitors.yml) are left out unless asked for."
+      "whatever the filters. host is the machine a monitor is about, such as one for its disk space, and null for a " \
+      "monitor that isn't about a machine. Retired monitors (removed from monitors.yml) are left out unless asked for."
     annotations(read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
     input_schema(
       properties: {

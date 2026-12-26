@@ -1,5 +1,8 @@
-# The front page (ADR 0045): the monitors that need attention, then every
-# stack with its monitors, host by host.
+# The front page (ADR 0045): the monitors that need attention, then host by
+# host, the monitors about the host itself and every stack with its monitors.
+#
+# A monitor is about a host when it says so (Uptime::Monitor#host, ADR 0056),
+# as one for its disk does. It's the host's then, and no stack's.
 #
 # A stack is a folder in a source. Its monitors are the ones a monitors.yml in
 # that folder defines, and its host and images come from the .doco-cd.<host>.yml
@@ -18,6 +21,12 @@ class Readout::Stacks
     # The worst state of its monitors, or nil if it has none.
     def state = states.keys.first
     def top? = folder == "."
+  end
+
+  # A host's stacks, and the monitors about the host itself, with their states
+  # as a stack's are. name is nil for the stacks that aren't on just one host.
+  Host = Data.define(:name, :monitors, :states, :stacks) do
+    def state = states.keys.first
   end
 
   # A stack as a source's deploy files declare it, with its services as
@@ -39,19 +48,26 @@ class Readout::Stacks
     @attention ||= monitors.select { |monitor| ATTENTION.include?(shown_state(monitor)) }
   end
 
-  # [[host, stacks], ...], by host and then by name, so a stack stays put when
-  # its state changes. Stacks that aren't on one host come last, and the
-  # files at the top of a repo after them.
+  # By host and then by name, so a stack stays put when its state changes.
+  # Stacks that aren't on one host come last, and the files at the top of a
+  # repo after them. A host with no stacks shows if a monitor is about it.
   def hosts
-    @hosts ||= stacks.group_by(&:host).sort_by { |host, _stacks| [ host ? 0 : 1, host.to_s ] }
+    @hosts ||= begin
+      placed = stacks.group_by(&:host)
+      about = monitors.select(&:host).group_by(&:host)
+      placed.keys.union(about.keys).sort_by { |name| [ name ? 0 : 1, name.to_s ] }.map do |name|
+        own = about.fetch(name, [])
+        Host.new(name: name, monitors: own, states: states(own), stacks: placed.fetch(name, []))
+      end
+    end
   end
 
-  # The stack a monitor is in.
-  def stack_of(monitor) = stacks_by_key.fetch(key_of(monitor))
+  # The stack a monitor is in, or nil for one about a host.
+  def stack_of(monitor) = (stacks_by_key.fetch(key_of(monitor)) unless monitor.host)
 
   # The deploy entries for the folder a monitor is in: one for each host it's
-  # deployed to, and none if doco-cd doesn't deploy it.
-  def deployed_with(monitor) = deployed_at.fetch(key_of(monitor), [])
+  # deployed to. None if doco-cd doesn't deploy it, or it's about a host.
+  def deployed_with(monitor) = monitor.host ? [] : deployed_at.fetch(key_of(monitor), [])
 
   private
     def stacks
@@ -60,7 +76,7 @@ class Readout::Stacks
 
     def stacks_by_key
       @stacks_by_key ||= begin
-        watched = monitors.group_by { |monitor| key_of(monitor) }
+        watched = monitors.reject(&:host).group_by { |monitor| key_of(monitor) }
         deployed_at.keys.union(watched.keys).index_with { |key| stack(key, deployed_at.fetch(key, []), watched.fetch(key, [])) }
       end
     end
@@ -71,8 +87,13 @@ class Readout::Stacks
         source: source, folder: folder, monitors: monitors,
         host: host(folder, deployed), name: name(source, folder, deployed),
         images: deployed.flat_map(&:images).uniq,
-        states: monitors.map { |monitor| shown_state(monitor) }.tally.sort_by { |state, _count| Readout::Monitors::ORDER.index(state) }.to_h
+        states: states(monitors)
       )
+    end
+
+    # How many of these monitors are in each state, worst first.
+    def states(monitors)
+      monitors.map { |monitor| shown_state(monitor) }.tally.sort_by { |state, _count| Readout::Monitors::ORDER.index(state) }.to_h
     end
 
     # The host whose deploy file names it. Until one does, its folder says:

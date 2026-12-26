@@ -28,7 +28,47 @@ class Readout::StacksTest < ActiveSupport::TestCase
     monitor(source, "zed").record(Uptime::Result.new(status: "down"))
 
     assert_equal [ [ "hetz01", %w[ web ] ], [ "misc01", %w[ app zed ] ], [ nil, %w[ aardvark koti ] ] ],
-      Readout::Stacks.new.hosts.map { |host, stacks| [ host, stacks.map(&:name) ] }
+      Readout::Stacks.new.hosts.map { |host| [ host.name, host.stacks.map(&:name) ] }
+  end
+
+  # ADR 0056.
+  test "a monitor about a host is the host's, whichever file it's in, and no stack's" do
+    _token, digest = push_token
+    source = monitor_source(
+      "monitors.yml" => { "pg02-backup" => http.merge("host" => "pg02"), "site" => http },
+      "reporters/monitors.yml" => { "pg02-disk" => push(digest).merge("host" => "pg02"), "hetz01-disk" => http.merge("host" => "hetz01") },
+      "hetz01/web/monitors.yml" => { "web" => http }
+    ).tap(&:sync!)
+    monitor(source, "pg02-disk").record(Uptime::Result.new(status: "warn"))
+
+    readout = Readout::Stacks.new
+
+    assert_equal [ [ "hetz01", %w[ hetz01-disk ], %w[ web ] ], [ "pg02", %w[ pg02-disk pg02-backup ], [] ], [ nil, [], %w[ koti ] ] ],
+      readout.hosts.map { |host| [ host.name, host.monitors.map(&:key), host.stacks.map(&:name) ] }
+    pg02 = readout.hosts.second
+    assert_equal [ "warn", { "warn" => 1, "pending" => 1 } ], [ pg02.state, pg02.states ]
+    assert_equal %w[ site ], stacks(readout).last.monitors.map(&:key)
+    assert_nil readout.stack_of(monitor(source, "pg02-disk"))
+  end
+
+  test "a host's fleet report is the host's without a host:" do
+    host_reports("misc01", [])
+
+    host = Readout::Stacks.new.hosts.sole
+    assert_equal [ "misc01", %w[ misc01-fleet ], [] ], [ host.name, host.monitors.map(&:key), host.stacks ]
+  end
+
+  test "a deployed stack whose monitors are all about hosts still shows, with none" do
+    source = git_source({
+      ".doco-cd.hetz01.yml" => "name: host-reporter\nworking_dir: host-reporter\n",
+      "host-reporter/compose.yaml" => compose_file(reporter: "alpine:3.22"),
+      "host-reporter/monitors.yml" => { "monitors" => { "disk" => http.merge("host" => "hetz01") } }.to_yaml
+    })
+
+    host = Readout::Stacks.new.hosts.sole
+    assert_equal [ "hetz01", %w[ disk ], [ "host-reporter" ] ], [ host.name, host.monitors.map(&:key), host.stacks.map(&:name) ]
+    assert_empty host.stacks.sole.monitors
+    assert_empty Readout::Stacks.new.deployed_with(monitor(source, "disk"))
   end
 
   test "a deploy file says which host a folder is on and what the stack is called" do
@@ -38,9 +78,9 @@ class Readout::StacksTest < ActiveSupport::TestCase
       "iroh-relay/monitors.yml" => monitors_file("ping")
     })
 
-    host, stacks = Readout::Stacks.new.hosts.sole
-    assert_equal "hetz01", host
-    assert_equal [ "relay", "iroh-relay", [ "example/relay:1.2.0" ] ], [ stacks.sole.name, stacks.sole.folder, stacks.sole.images ]
+    host = Readout::Stacks.new.hosts.sole
+    assert_equal "hetz01", host.name
+    assert_equal [ "relay", "iroh-relay", [ "example/relay:1.2.0" ] ], [ host.stacks.sole.name, host.stacks.sole.folder, host.stacks.sole.images ]
   end
 
   test "a monitor in a folder under a stack's is the stack's" do
@@ -63,9 +103,9 @@ class Readout::StacksTest < ActiveSupport::TestCase
       "host-reporter/monitors.yml" => monitors_file("disk")
     })
 
-    host, stacks = Readout::Stacks.new.hosts.sole
-    assert_nil host
-    assert_equal [ "host-reporter", [ "alpine:3.22" ], 1 ], [ stacks.sole.name, stacks.sole.images, stacks.sole.monitors.size ]
+    host = Readout::Stacks.new.hosts.sole
+    assert_nil host.name
+    assert_equal [ "host-reporter", [ "alpine:3.22" ], 1 ], [ host.stacks.sole.name, host.stacks.sole.images, host.stacks.sole.monitors.size ]
   end
 
   test "two repos' folders of the same name are two stacks" do
@@ -115,7 +155,7 @@ class Readout::StacksTest < ActiveSupport::TestCase
     def push(digest) = { "push" => digest, "interval" => 300 }
     def monitors_file(key) = { "monitors" => { key => http } }.to_yaml
     def monitor(source, key) = source.monitors.find_by!(key: key)
-    def stacks(readout = Readout::Stacks.new) = readout.hosts.flat_map(&:last)
+    def stacks(readout = Readout::Stacks.new) = readout.hosts.flat_map(&:stacks)
 
     def with_cache
       saved, Rails.cache = Rails.cache, ActiveSupport::Cache::MemoryStore.new

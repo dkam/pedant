@@ -1,4 +1,4 @@
-<%# Monitors in a table. show_stack: say which stack each is in. %>
+<%# Monitors in a table. show_stack: say which stack each is in, or which host it's about. %>
 <table class="w-full text-sm">
   <thead class="bg-canvas text-left text-xs uppercase tracking-wide text-faint">
     <tr>
@@ -14,7 +14,7 @@
       <tr data-monitor="<%= monitor.key %>">
         <td class="px-4 py-3">
           <%= link_to monitor.name, monitor_path(monitor), class: "font-medium hover:underline" %>
-          <% if show_stack %><span data-in-stack class="ml-1 text-xs text-faint"><%= stack_in_words(@readout.stack_of(monitor)) %></span><% end %>
+          <% if show_stack %><span data-in-stack class="ml-1 text-xs text-faint"><%= monitor.host || stack_in_words(@readout.stack_of(monitor)) %></span><% end %>
           <div class="max-w-xs truncate text-xs text-faint sm:max-w-md"><%= monitor_target(monitor) %></div>
           <% if monitor.hidden? %>
             <div class="text-xs text-faint">Hidden <%= hidden_in_words(monitor) %>: <%= monitor.last_message %></div>

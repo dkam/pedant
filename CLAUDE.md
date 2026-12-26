@@ -97,7 +97,9 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   (ADR 0041).
 - **Front page** (ADR 0045): what needs attention, worst first, then every
   stack by host and name. A stack is a folder in a source: its `monitors.yml`
-  and its `.doco-cd.<host>.yml` entry meet there (`Readout::Stacks`).
+  and its `.doco-cd.<host>.yml` entry meet there (`Readout::Stacks`). A
+  monitor with `host:` is about the machine itself, such as its disk, so it's
+  the host's and in no stack (ADR 0056).
 - **Fleet reporter** (ADR 0046): `reporter/` is a stack for each host, which
   pushes its containers to a push monitor with `reports: <host>`. Only the
   latest is kept (`HostReport`), and `Deployments::Running` is the only thing

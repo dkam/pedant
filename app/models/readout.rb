@@ -45,6 +45,8 @@ module Readout
       # A push monitor's target is its token's digest, and stays out. A
       # reader's is the key of the monitor whose answer it reads.
       target: (monitor.target unless monitor.push?),
+      # The machine it's about (ADR 0056), or nil for a stack's monitor.
+      host: monitor.host,
       defined_in: "#{monitor.source.name}: #{monitor.defined_in}",
       state: monitor.state,
       state_since: iso(monitor.state_changed_at),

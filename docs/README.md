@@ -269,3 +269,8 @@ without Gitea access. The issue remains the place for discussion.
   makes a restart, however short, count as Pedant's own outage, as ADR 0012
   said it should: the 0.22.0 deploy lost a push from wss01 and alerted on it.
   The scheduler's clock records when the process that ticked it booted.
+- [`decisions/0056-a-monitor-can-be-about-a-host.md`](decisions/0056-a-monitor-can-be-about-a-host.md)
+  lets a monitor name the host it's about, with `host:`, for what is true of
+  the machine and not of a stack on it: its disks, inodes and backups. They
+  come first in the host's section of the front page, and a host with no
+  stacks has one too.

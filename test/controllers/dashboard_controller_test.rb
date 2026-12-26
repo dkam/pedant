@@ -38,6 +38,22 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_select "details[data-stack=spool][data-worst=down] summary [data-states]", "1 down · 1 up"
   end
 
+  # ADR 0056.
+  test "a host's own monitors come before its stacks, and a host with no stacks shows" do
+    disk = { "http" => "http://disk.local/", "retries" => 0 }
+    monitor_source({ "monitors.yml" => { "hetz01-disk" => disk.merge("host" => "hetz01"), "pg02-disk" => disk.merge("host" => "pg02") } }, "disks").tap(&:sync!)
+      .monitors.find_by!(key: "pg02-disk").record(Uptime::Result.new(status: "down", message: "9.46 GB"))
+
+    get root_url
+
+    assert_select "[data-host=hetz01] details[data-host-itself=hetz01] [data-monitor=hetz01-disk]"
+    assert_select "[data-host=hetz01] details[data-host-itself] ~ [data-stack=spool]"
+    assert_select "[data-host=pg02] details[data-host-itself=pg02][data-worst=down] summary [data-states]", "1 down"
+    assert_select "[data-host=pg02] [data-stack]", 0
+    assert_select "[data-stack=disks]", 0
+    assert_select "[data-attention] [data-monitor=pg02-disk] [data-in-stack]", "pg02"
+  end
+
   test "with everything up, nothing needs attention" do
     record("spool-jobs", "up")
 

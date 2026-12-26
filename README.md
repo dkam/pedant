@@ -80,6 +80,9 @@ does assume a few things:
   from the body, judged as a push's value is (below). Other monitors can read
   the same answer, each with its own limits and alerts, without another
   request.
+- **Hosts and their stacks:** the front page lists what needs attention, then
+  each host: the monitors about the machine itself, such as its disks
+  (`host:`), and each stack on it with its own.
 - **Certificate expiry:** a `tls:` monitor warns 14 days before a site's
   certificate expires, and is down (and alerts) 7 days before.
 - **Push monitors** for jobs, at Kuma's URL shape
@@ -134,6 +137,7 @@ monitors:
     max_runtime: 3h
   disk:
     push: sha256:41ab…
+    host: misc01          # about the machine itself, so it isn't listed under a stack
     interval: 1h
     value:
       unit: "%"
