@@ -59,8 +59,8 @@ Kuma does two things, and Pedant replaces both. Seed both from Kuma's export
   pedant:push_token` makes a pair. The token never reaches a log. Pushes can
   carry a value (limits and unit in monitors.yml), mark a run's start, and
   follow a cron schedule (ADRs 0018, 0019; `Uptime::Monitor::Push`). A value
-  can have a forecast, such as free space reaching 0 within 3 days (ADR 0023,
-  `Uptime::Forecast`); disk and inodes are pushed from a host-reporter stack.
+  can have a forecast, such as free space reaching 0 within 3 days (ADRs 0023,
+  0057, `Uptime::Forecast`); disk and inodes are pushed from a host-reporter stack.
   An http monitor can read a value from its answer, judged the same way (ADR
   0047, `Uptime::Monitor::Value`). A `reads:` monitor judges another http
   monitor's answer without a request of its own, and is unknown while that

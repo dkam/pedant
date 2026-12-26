@@ -274,3 +274,7 @@ without Gitea access. The issue remains the place for discussion.
   the machine and not of a stack on it: its disks, inodes and backups. They
   come first in the host's section of the front page, and a host with no
   stacks has one too.
+- [`decisions/0057-a-forecast-knows-how-far-it-can-see.md`](decisions/0057-a-forecast-knows-how-far-it-can-see.md)
+  has a forecast look no further ahead than 3 times the hours its trend
+  covers, and hold for an hour before it counts. Values are grouped by clock
+  hour, so the same ones give the same answer whichever minute it's asked.

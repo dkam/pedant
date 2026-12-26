@@ -181,7 +181,7 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-chart=value]", /Full \(%\)/
     assert_select "[data-chart=value]", /21\.5%/
     assert_select "[data-chart=latency]", /Latency \(ms\)/
-    assert_select "[data-forecast]", /Not heading for 100%/
+    assert_select "[data-forecast]", /No sign of reaching 100%/
   end
 
   test "a reader's page links to the monitor it reads, and charts its value, with no latency of its own" do
@@ -215,7 +215,7 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     sign_in_with_password
 
     get monitor_url(disk)
-    assert_select "[data-forecast]", /Not heading for 0 GB/
+    assert_select "[data-forecast]", /No sign of reaching 0 GB/
 
     now = Time.current
     (24 * 12).downto(1) { |step| disk.checks.create!(status: "up", value: 40 + step * 5 / 60, checked_at: now - (step * 5).minutes) }
