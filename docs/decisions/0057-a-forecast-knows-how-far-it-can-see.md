@@ -1,7 +1,7 @@
 # 0057: A forecast knows how far it can see
 
 **Date:** 2026-12-26
-**Status:** Proposed
+**Status:** Accepted
 **Amends:** ADR 0023 (value forecasts)
 
 ## Context
