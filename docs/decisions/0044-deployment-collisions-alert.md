@@ -1,7 +1,7 @@
 # 0044: Two stacks claiming the same thing on a host is alerted
 
 **Date:** 2026-12-09
-**Status:** Proposed
+**Status:** Accepted
 **Builds on:** ADR 0020 (alerts as built), ADR 0030 (a source is a repo), ADR
 0032 (deployments read from git at the synced commit), ADR 0048 (the stacks page)
 
