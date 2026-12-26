@@ -103,6 +103,25 @@ class MonitorsControllerTest < ActionDispatch::IntegrationTest
     Deployments::Desired.define_method(:hosts, original) if original
   end
 
+  # ADR 0056.
+  test "a monitor about a host names it, and not the stack its file is in" do
+    disk = { "http" => "http://disk.local/", "host" => "hetz01" }
+    source = git_source({
+      ".doco-cd.hetz01.yml" => "name: host-reporter\nworking_dir: host-reporter\n",
+      "host-reporter/compose.yaml" => compose_file(reporter: "alpine:3.22"),
+      "host-reporter/monitors.yml" => { "monitors" => { "disk" => disk, "reporter" => disk.except("host") } }.to_yaml
+    })
+    sign_in_with_password
+
+    get monitor_url(source.monitors.find_by!(key: "disk"))
+    assert_select "dl [data-about-host] dd", "hetz01"
+    assert_select "[data-stack]", 0
+
+    get monitor_url(source.monitors.find_by!(key: "reporter"))
+    assert_select "dl [data-about-host]", 0
+    assert_select "dl [data-stack=host-reporter]", 1
+  end
+
   test "a push monitor shows when it last pushed and how to push, never a token" do
     token, digest = push_token
     monitor = monitor_source({ "monitors.yml" => { "nas-backup" => { "name" => "NAS backup", "push" => digest, "interval" => 86_400 } } }, "other").tap(&:sync!).monitors.sole

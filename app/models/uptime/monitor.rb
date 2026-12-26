@@ -93,6 +93,10 @@ class Uptime::Monitor < ApplicationRecord
 
   def push? = kind == "push"
 
+  # The host it's about, when that's the machine itself and not a stack on it
+  # (ADR 0056): its host:, or the host whose containers it reports.
+  def host = options["host"] || reports
+
   # Marks a due monitor as queued, by pushing next_check_at past the time its
   # check could take (the timeout plus LEASE). Only one of two racing callers
   # wins. Recording the result sets the real next time; if the check is lost,
