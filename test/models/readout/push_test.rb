@@ -51,10 +51,10 @@ class Readout::PushTest < ActiveSupport::TestCase
     monitor = sync_one("nas-disk" => { "push" => @digest, "interval" => "5m",
       "value" => { "label" => "Free on /", "unit" => "GB", "down_below" => 5, "warn_below" => 20,
         "forecast" => { "reaches" => 0, "down_within" => "3d", "warn_within" => "14d" } } })
-    # Free space falling 1 GB an hour from 100 GB, over the last 12 hours.
+    # Free space falling 4 GB an hour from 100 GB, over the last 12 hours.
     12.downto(1) do |hours_ago|
       travel_to hours_ago.hours.ago do
-        monitor.record_push(monitor.push_result(status: "up", value: (100 - (12 - hours_ago)).to_s))
+        monitor.record_push(monitor.push_result(status: "up", value: (100 - 4 * (12 - hours_ago)).to_s))
       end
     end
 
@@ -62,14 +62,14 @@ class Readout::PushTest < ActiveSupport::TestCase
 
     assert_equal %i[ label unit last shown limits forecast ], value.keys
     assert_equal "Free on /", value[:label]
-    assert_equal 89.0, value[:last]
-    assert_equal "89 GB", value[:shown]
+    assert_equal 56.0, value[:last]
+    assert_equal "56 GB", value[:shown]
     assert_equal({ "warn_below" => 20, "down_below" => 5 }, value[:limits])
 
     forecast = value[:forecast]
     assert_equal %i[ reaches down_within_seconds warn_within_seconds reaches_in_seconds summary ], forecast.keys
     assert_equal 3 * 86_400, forecast[:down_within_seconds]
-    assert_in_delta 88.hours, forecast[:reaches_in_seconds], 2.hours
+    assert_in_delta 13.hours, forecast[:reaches_in_seconds], 2.hours
     assert_equal monitor.forecast_in_words, forecast[:summary]
   end
 

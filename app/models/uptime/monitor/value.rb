@@ -1,6 +1,6 @@
 # A monitor's value: a number a push carries (ADR 0019), or that an http check
 # reads from its answer (ADR 0047). It's judged against the limits in
-# monitors.yml, and against when its trend gets to a level (ADR 0023).
+# monitors.yml, and against when its trend gets to a level (ADRs 0023, 0057).
 module Uptime::Monitor::Value
   extend ActiveSupport::Concern
 
@@ -8,17 +8,17 @@ module Uptime::Monitor::Value
   def forecast? = value_settings["forecast"].is_a?(Hash)
 
   # Seconds until the values reach the forecast's level (ADR 0023), or nil if
-  # they aren't heading there. A number given is counted as the value now.
+  # they aren't heading there, as far as they can say. A number given is counted as the value now.
   def forecast_time_left(number = nil)
     now = Time.current
-    points = checks.where(checked_at: (now - Uptime::Forecast::WINDOWS.max)..).where.not(value: nil).order(:checked_at).pluck(:checked_at, :value)
+    points = checks.where(checked_at: (now - Uptime::Forecast::LOOKBACK)..).where.not(value: nil).order(:checked_at).pluck(:checked_at, :value)
     points << [ now, number ] if number
     Uptime::Forecast.new(points, reaches: value_settings["forecast"]["reaches"], now: now).time_left
   end
 
   def forecast_in_words(time_left = forecast_time_left)
     reaches = format_value(value_settings["forecast"]["reaches"].to_f)
-    time_left ? "Reaches #{reaches} in about #{roughly(time_left)}" : "Not heading for #{reaches}"
+    time_left ? "Reaches #{reaches} in about #{roughly(time_left)}" : "No sign of reaching #{reaches}"
   end
 
   def format_value(number)

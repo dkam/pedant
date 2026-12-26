@@ -89,7 +89,7 @@ class PushValuesAndRunsTest < ActionDispatch::IntegrationTest
 
   test "heading for zero within warn_within is warn" do
     monitor = free_space_monitor
-    history monitor, hours: 24 do |hours_ago| 200 + hours_ago end
+    history monitor, hours: 72 do |hours_ago| 200 + hours_ago end
 
     get push_url_for(value: "200")
 
